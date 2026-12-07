@@ -31,6 +31,9 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         ndkVersion '25.1.8937393'
+        ndk {
+            abiFilters 'arm64-v8a', 'armeabi-v7a'
+        }
         externalNativeBuild {
             cmake {
                 arguments "-DRIRU_VERSION_NAME:STRING=$versionNameShort",
@@ -141,6 +144,8 @@ afterEvaluate {
             from magiskDir
             archiveName zipName
             destinationDir outDir
+            preserveFileTimestamps = false
+            reproducibleFileOrder = true
         }
 
         task("push${variantCapped}", type: Exec) {
