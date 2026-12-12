@@ -20,9 +20,9 @@ ui_print "- Installing Riru $RIRU_VERSION_NAME (Riru API $RIRU_API)"
 ui_print "- Magisk version: $MAGISK_VER ($MAGISK_VER_CODE)"
 
 # check android
-if [ "$API" -lt 23 ]; then
+if [ "$API" -lt 28 ]; then
   ui_print "! Unsupported sdk: $API"
-  abort "! Minimal supported sdk is 23 (Android 6.0)"
+  abort "! Minimal supported sdk is 28 (Android 9)"
 else
   ui_print "- Device sdk: $API"
 fi
