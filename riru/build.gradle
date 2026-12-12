@@ -13,6 +13,7 @@ def versionCode = gitCommitCount
 
 def apiVersion = rootProject.ext.riruApiVersion
 def minApiVersion = rootProject.ext.riruMinApiVersion
+def riruNoHide = (findProperty('RIRU_NO_HIDE') ?: 'false').toBoolean()
 def moduleProps = [
         id         : "riru-core",
         name       : "Riru",
@@ -40,6 +41,7 @@ android {
                         "-DRIRU_VERSION_CODE:STRING=$versionCode",
                         "-DRIRU_API_VERSION=$apiVersion",
                         "-DRIRU_MIN_API_VERSION=$minApiVersion",
+                        "-DRIRU_NO_HIDE=${riruNoHide ? 'ON' : 'OFF'}",
                         "-DANDROID_STL=none"
                 cppFlags "-std=c++20"
             }

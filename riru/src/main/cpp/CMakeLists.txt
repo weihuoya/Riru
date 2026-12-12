@@ -30,6 +30,12 @@ endif ()
 
 configure_file(template/config.cpp config.cpp)
 
+option(RIRU_NO_HIDE "Do not hide Riru and module libraries from maps" OFF)
+
+if (RIRU_NO_HIDE)
+    add_definitions(-DRIRU_NO_HIDE)
+endif ()
+
 #add_definitions(-DRIRU_VERSION_NAME="${RIRU_VERSION_NAME}")
 #add_definitions(-DRIRU_VERSION_CODE=${RIRU_VERSION_CODE})
 #add_definitions(-DRIRU_API_VERSION=${RIRU_API_VERSION})

@@ -5,6 +5,11 @@ on:
     branches: [main]
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      no_hide:
+        description: 'Build with RIRU_NO_HIDE (skip maps hiding)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -68,7 +73,7 @@ jobs:
           } >> gradle.properties
 
       - name: Build
-        run: ./gradlew --no-daemon --no-build-cache zipRelease
+        run: ./gradlew --no-daemon --no-build-cache zipRelease ${{ inputs.no_hide && '-PRIRU_NO_HIDE=true' || '' }}
 
       - name: Collect artifact
         run: |

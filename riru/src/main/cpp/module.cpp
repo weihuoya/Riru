@@ -122,10 +122,12 @@ void modules::Load(const RirudSocket &rirud) {
         }
     }
 
+#ifndef RIRU_NO_HIDE
     // On Android 10+, zygote has "execmem" permission, we can use "riru hide" here
     if (android_prop::GetApiLevel() >= __ANDROID_API_Q__) {
         hide::HideFromMaps();
     }
+#endif
 
     for (const auto &module : modules::Get()) {
         if (module.hasOnModuleLoaded()) {
