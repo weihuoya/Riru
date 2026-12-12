@@ -1,0 +1,163 @@
+# AGENTS.md
+
+This file describes how the Riru repository is organized and how to work in it. It is written for coding agents that know nothing about the project; read it before changing code.
+
+## Project overview
+
+Riru is a Magisk module plus native framework that injects code into Android's zygote process so that "Riru modules" can run their code inside apps and `system_server`. It requires Android 9.0 (API 28)+ and a Magisk-rooted device.
+
+The project is **deprecated**. The last upstream release is v26.1.7, and both `README.md` and `template/magisk_module/README.md` tell users and module authors to migrate to Zygisk. Treat the code as maintenance-only; do not add features or modernize dependencies unless explicitly asked.
+
+Riru and Zygisk are incompatible. `post-fs-data.sh` refuses to start the daemon when `ZYGISK_ENABLE=1`.
+
+Runtime code runs as root inside zygote and every process forked from it. A crash or bad hook can bootloop the device or break every app, so changes need to be small and conservative.
+
+## Repository layout
+
+- `riru/` — the core payload (`libriru.so`) and injection loader.
+  - `src/main/cpp/entry.cpp` — exported `init()` entry point called by the loader.
+  - `src/main/cpp/jni_hooks.{h,cpp}` — installs the `jniRegisterNativeMethods` hook and replaces Zygote's native fork/specialize functions with version-specific wrappers.
+  - `src/main/cpp/module.{h,cpp}` — discovers, validates and stores loaded Riru modules.
+  - `src/main/cpp/hide_utils.{h,cpp}`, `src/main/cpp/hide/hide.cpp` — hide Riru and module libraries from `/proc/<pid>/maps` and the linker's `soinfo` list.
+  - `src/main/cpp/loader/loader.cpp` — builds `libriruloader.so`, the native-bridge library that bootstraps `libriru.so` in zygote.
+  - `src/main/cpp/include_riru/riru.h` — the public, C-compatible module API (v26, minimum API 24).
+  - `src/main/cpp/util/` — `dlopen` namespace helper, ELF symbol lookup, Android property reads, and the `rirud` socket client.
+  - `src/main/cpp/CMakeLists.txt` — native build; produces `libriru.so`, `libriruhide.so`, `libriruloader.so`.
+- `rirud/` — a Java-only Android app (`rirud.apk`) that is not installed normally. `post-fs-data.sh` runs `riru.Daemon` through `app_process`; it exposes a root-only UNIX socket that zygote uses to enumerate modules and read files it cannot access itself.
+- `stub/` — `java-library` with compile-only `android.os` classes (`SELinux`, `ServiceManager`, `SystemProperties`, `IBinder`). `riru` and `rirud` use `compileOnly project(':stub')`, so these classes exist only to satisfy the compiler; the real framework classes are used at runtime. Add methods here when new hidden APIs are needed.
+- `template/magisk_module/` — Magisk module template: `customize.sh`, `post-fs-data.sh`, `service.sh`, `module.prop`, `uninstall.sh`, `verify.sh`, `util_functions.sh`.
+- `template/aar/` — templates for publishing the module API as a prefab AAR/POM.
+- Root `build.gradle`, `settings.gradle`, `gradle.properties` — versions, Git-derived versioning, AAR publication. Build output goes to `out/`.
+- `.github/workflows/main.yml` — CI build; `.github/workflows/issue.yml` — auto-closes EdXposed/Exposed issues.
+
+## Toolchain and build
+
+Required toolchain (pinned by the build and CI):
+
+- Gradle 7.5.1 (wrapper), Android Gradle Plugin 7.2.2, JDK 11 for Gradle.
+- Android SDK platform 33, build-tools 33.0.0.
+- NDK 25.1.8937393, CMake 3.22.1+.
+- Native code is C++20 (`-std=c++20`). Gradle passes `ANDROID_STL=none`; the project links Rikka's prefab `cxx` package instead of the NDK STL.
+- Only `arm64-v8a` and `armeabi-v7a` are built (`abiFilters` in `riru/build.gradle`). The x86 branches in `loader/loader.cpp` and `customize.sh` are legacy and are not exercised by the current Gradle build.
+- SDK location comes from `ANDROID_HOME`/`ANDROID_SDK_ROOT` or an untracked `local.properties`.
+
+Versioning is derived from Git, not from a property file:
+
+- `riruApiVersion = 26`, `riruMinApiVersion = 24`, `versionNameMinor = 1`, `versionNamePatch = 7` are in root `build.gradle`.
+- `versionName = v26.1.7.r<commit-count>.<10-char-hash>`, `versionCode = <commit-count>`.
+- Both are computed from `refs/remotes/origin/master`, **not from HEAD**. Root `build.gradle` reads that exact ref with JGit and walks its history. If the ref is missing, Gradle configuration fails; if it is stale, the version does not reflect your working tree. CI explicitly pins it to the v26.1.7 tag commit for reproducibility:
+
+```bash
+git fetch --no-tags origin master:refs/remotes/origin/master
+```
+
+Building also requires the `.git` directory. A source tarball without Git metadata cannot be built.
+
+Common commands:
+
+```bash
+./gradlew zipRelease            # full build -> out/riru-<version>-release.zip
+./gradlew zipDebug              # debug variant (verbose logs, unstripped native libs)
+./gradlew -PRIRU_NO_HIDE=true zipRelease   # skip PrepareMapsHideLibrary()/HideFromMaps()
+./gradlew :riru:assembleRelease # assemble; the variant is finalized by the zip task
+./gradlew clean                 # deletes build dirs and out/
+
+./gradlew :riru:pushRelease             # adb push the zip to /data/local/tmp
+./gradlew :riru:flashRelease            # adb shell su -c magisk --install-module
+./gradlew :riru:flashAndRebootRelease   # flash, then reboot
+```
+
+`push`/`flash`/`flashAndReboot` require a connected rooted device and `adb` on `PATH`. Debug variants have the same tasks (`pushDebug`, `flashDebug`, ...).
+
+The Magisk zip is assembled from the template plus:
+
+- `libriru.so` and `libriruhide.so` under module `lib/` or `lib64/`.
+- `libriruloader.so` under module `system/lib/` or `system/lib64/`.
+- `rirud.apk` and the shell scripts.
+
+Every packaged file gets a sibling `.sha256sum`; `verify.sh` checks those hashes during installation. Keep the hashing step in mind when adding files.
+
+### Publishing the module API
+
+```bash
+./gradlew generateLibrary -Psigning.password=<gpg-passphrase>
+```
+
+This copies `include_riru/riru.h` into the AAR prefab include dir, builds the AAR/POM/source/javadoc jars for `dev.rikka.ndk:riru:26.0.0` under `out/aar/dev/rikka/ndk/riru/26.0.0/`, and GPG-signs each artifact. It needs `gpg` and a configured key. `template/aar/riru.aar/prefab/modules/riru/include/` is generated and gitignored; do not edit it by hand.
+
+## Runtime architecture
+
+1. `template/magisk_module/system.prop` sets `ro.dalvik.vm.native.bridge=libriruloader.so`. Zygote loads that native-bridge library automatically.
+2. `libriruloader.so`'s constructor (`loader/loader.cpp`) checks `uid == 0` and that the process name is `zygote`, `zygote32`, `zygote64`, `usap32` or `usap64`. It connects to the abstract UNIX socket `rirud`, obtains the Magisk tmpfs path and the original native-bridge value, then `dlopen`s `<magisk-path>/.magisk/modules/riru-core/lib(64)/libriru.so` and calls its exported `init(handle, magisk_path, rirud)`.
+3. `init()` (`entry.cpp`) stores the Magisk path, prepares the maps-hiding library, installs JNI hooks, and loads modules.
+4. `jni_hooks.cpp` hooks `jniRegisterNativeMethods` in `libandroid_runtime.so` with xhook. If that symbol is unavailable, it falls back to overriding `JNIEnv::RegisterNatives` through `JNIEnvExt::SetTableOverride` in `libart.so`. It replaces `com.android.internal.os.Zygote#nativeForkAndSpecialize`, `#nativeSpecializeAppProcess` and `#nativeForkSystemServer` with wrappers for many Android and Samsung signatures. Each wrapper calls module pre-callbacks, the original method, then post-callbacks.
+5. After a successful fork/specialize, hooks are restored and `Entry::Unload()` unloads modules that allow it and self-unloads Riru when possible. Modules without app-facing callbacks are unloaded automatically; API 25+ modules control this through `allowUnload`.
+6. `module.cpp` asks `rirud` for the module list, per 32/64-bit. A Riru module is any enabled Magisk module containing `riru/lib/` or `riru/lib64/`; the daemon returns `<Magisk module directory>@<library name>` IDs. Each library is `dlopen`ed, its exported `init(Riru *)` is called, and the returned `moduleApiVersion` must be in `[24, 26]`. Loaded modules are reported back to `rirud` for status display.
+7. `rirud` (`rirud/src/main/java/riru/Daemon.java`, `DaemonSocketServerThread.java`, `DaemonUtils.java`) runs as a Java `app_process` under the `u:r:zygote:s0` SELinux context. It only accepts peers with uid 0 and that context. Its protocol is little-endian, length-prefixed actions: read file, read directory, write status, read original native bridge, read Magisk tmpfs path, and read modules. The first four "private" actions are allowed only on the first connection from a given PID. It also tracks `system_server` binder death, restarts zygote if Riru failed to load, and writes human-readable status into `module.prop` (shown in Magisk).
+8. Hiding works at two levels. `libriruhide.so` (`hide/hide.cpp`) remaps the matching memory ranges to anonymous memory so they disappear from `/proc/<pid>/maps`; it is loaded only when needed and `dlclose`d afterwards. `hide_utils.cpp` removes Riru and module `soinfo` entries from the linker's `solist` so they disappear from `dl_iterate_phdr`.
+
+Runtime state written by `rirud` lives under `/dev/riru(64)_<random>/` (`api`, `version`, `version_name`, `modules/<id>/{hide,api,version,version_name}`). The random suffix is stored in `/data/adb/riru/dev_random`.
+
+## Module API
+
+`riru/src/main/cpp/include_riru/riru.h` is the ABI between Riru and modules. It defines the `Riru` object passed to `init`, `RiruVersionedModuleInfo`, and the `RiruModuleInfo` callback table. API version and minimum version are in root `build.gradle`; the published AAR version is `<apiVersion>.0.0` (currently 26.0.0).
+
+When changing this header, remember existing modules are compiled against the struct layout. Only append fields and bump `riruApiVersion`/`riruMinApiVersion` deliberately; do not reorder or remove existing fields.
+
+Modules are built with `RIRU_MODULE` defined; that macro changes a couple of declarations (for example the `shouldSkipUid` slot and the `init` export). The published AAR is a prefab package: consumers use `find_package(riru)` and link against `riru`.
+
+## Code conventions
+
+- The repository's documentation, comments, identifiers and commit messages are in English.
+- `.clang-tidy` is the source of truth for C++ naming: types and functions `CamelCase`, variables and parameters `lower_case`, class members `lower_case_` with a trailing underscore, namespaces `lower_case`, macros `UPPER_CASE`, constants `CamelCase` with a `k` prefix. Braces are required even for single-line `if` bodies (`ShortStatementLines: 1`).
+- C++ uses 4-space indentation. Code is built without exceptions and RTTI (`-fno-exceptions -fno-rtti`). Release builds use `-Os`, hidden visibility and stripped binaries; keep new code small and avoid adding exported symbols.
+- Logging uses `include/logging.h`: `LOGV`/`LOGD` are compiled out with `NDEBUG`, `LOGI`/`LOGW`/`LOGE` remain, and `PLOGE` appends `errno`. Tags are `Riru` on 32-bit and `Riru64` on 64-bit. Avoid noisy release logs, especially in hide-related paths.
+- Java is Java 11 (`var` is used), 4-space indentation, package `riru`. `rirud` deliberately uses Android hidden APIs and reflection; add missing signatures to `stub/` rather than vendoring framework code. Keep ProGuard rules for `riru.Daemon` and `riru.Installer` `main` methods; release builds enable minification and resource shrinking.
+- All text files are LF by `.gitattributes`; `.bat` files are CRLF. Shell scripts in the Magisk zip are normalized to LF during packaging.
+- Do not manually edit generated content: `config.cpp` comes from `template/config.cpp`, version fields in `module.prop` are Gradle placeholders, and the AAR include directory is generated.
+
+## Testing and verification
+
+There is no automated test suite: no unit tests, instrumentation tests or lint gate (`lint.checkReleaseBuilds` is disabled). CI only performs a release build.
+
+Verification therefore means:
+
+1. `./gradlew zipRelease` (or at least `zipDebug`) must configure and build successfully.
+2. For runtime changes, install the resulting zip on a rooted Android 9.0+ device with Magisk (preferably via the `flashRelease` task or Magisk app), reboot, and check:
+   - logcat tags `Riru` / `Riru64` for load and hook messages;
+   - the module description in Magisk, which `rirud` updates with loaded modules or a failure reason;
+   - `/dev/riru*` state files and `rirud` socket behavior when relevant.
+3. Reboot behavior matters: zygote injection runs early in boot, so a bad change can prevent boot. Keep a recovery path handy.
+
+There is no host-side way to exercise the zygote hooks; they require a real device.
+
+## CI and release
+
+`.github/workflows/main.yml` runs only through manual dispatch. It:
+
+- checks out with full history and pins `refs/remotes/origin/master` to the `v26.1.7` tag commit;
+- installs JDK 17 for `sdkmanager`, then JDK 11 for Gradle;
+- installs platform 33, build-tools 33.0.0, NDK 25.1.8937393 and CMake 3.22.1;
+- optionally configures APK signing from `KEY_STORE`, `KEY_STORE_PASSWORD`, `ALIAS`, `KEY_PASSWORD` secrets, writing `androidStoreFile`/`androidStorePassword`/`androidKeyAlias`/`androidKeyPassword` into `gradle.properties`;
+- runs `./gradlew --no-daemon --no-build-cache zipRelease`;
+- uploads `out/riru-*-release.zip` plus an outer `SHA256SUMS` as the `riru-release` artifact.
+
+The workflow does not publish GitHub releases or the AAR. `.github/workflows/issue.yml` auto-closes issues mentioning EdXposed or Exposed; it is unrelated to the build.
+
+## Security and compatibility considerations
+
+- Riru executes as root in zygote and in every forked process. Do not add network access, unnecessary allocations, exceptions or long-running work to injection paths.
+- Do not weaken `rirud` authorization: it requires peer uid 0 **and** SELinux context `u:r:zygote:s0`, and restricts private actions to the first connection per PID. The socket is an abstract UNIX socket named `rirud`.
+- Hiding is intentional, not an accident. Do not add paths, logs or files that make Riru or module libraries easy to detect, and do not remove the `HideFromMaps`/`HideFromSoList` calls. The `RIRU_NO_HIDE` build switch exists only for explicit no-hide builds: it skips `PrepareMapsHideLibrary()` and all `HideFromMaps()` calls but keeps the cheap `HideFromSoList()`; default builds are unchanged.
+- The native-bridge property must stay `libriruloader.so` while Riru is active. `Daemon` restores the original value after load and on zygote death. Other modules that modify `ro.dalvik.vm.native.bridge` break Riru; the installer surfaces this as a status error.
+- On ROMs with incorrect SELinux rules, module files may be relabeled; `DaemonUtils` checks and resets contexts to `u:object_r:system_file:s0`. Errors are reported rather than hidden.
+- Never commit keystores, signing passwords or `gradle.properties` secrets. CI expects the signing secrets above, and `generateLibrary` expects `-Psigning.password`.
+- Licensing is mixed: `template/aar/riru.pom` declares the module API as MIT, while `util/elf_util.{h,cpp}` carry GPLv3 headers derived from LSPosed. Preserve those headers.
+
+## Known gotchas
+
+- `./gradlew` fails at configuration if `refs/remotes/origin/master` is absent; fetch it first. Builds from a Git-less source archive also fail.
+- `versionName`/`versionCode` describe `origin/master`, not the checked-out commit. Update the ref if you need a version that reflects local work.
+- Gradle builds only ARM ABIs, while the installer and loader still contain x86 legacy branches; do not assume x86 artifacts exist.
+- `out/` is gitignored and deleted by the root `clean` task. Do not hand-edit files there.
+- `settings.gradle` is listed in `.gitignore` but is tracked; be careful when relying on `git check-ignore` for build setup.
