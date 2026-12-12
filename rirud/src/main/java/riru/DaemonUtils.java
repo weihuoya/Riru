@@ -215,8 +215,9 @@ public class DaemonUtils {
         writeStatus(lastStatusId, lastStatusArgs);
     }
 
-    public static void writeStatus(int id, Object... args) {
+    public static synchronized void writeStatus(int id, Object... args) {
         File prop = new File("module.prop");
+        File tmp = new File("module.prop.tmp");
         lastStatusId = id;
         lastStatusArgs = args;
         try (BufferedReader br = new BufferedReader(new FileReader(prop))) {
@@ -228,8 +229,11 @@ public class DaemonUtils {
                 line = br.readLine();
             }
             String content = sb.toString();
-            try (DataOutputStream os = new DataOutputStream(new FileOutputStream(prop, false))) {
+            try (DataOutputStream os = new DataOutputStream(new FileOutputStream(tmp, false))) {
                 os.write(content.getBytes());
+            }
+            if (!tmp.renameTo(prop)) {
+                throw new IOException("failed to replace module.prop");
             }
         } catch (Throwable e) {
             Log.e(TAG, "fail to write status", e);
