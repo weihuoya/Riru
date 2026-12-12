@@ -9,7 +9,7 @@ on:
       no_hide:
         description: 'Build with RIRU_NO_HIDE (skip maps hiding)'
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
@@ -73,7 +73,12 @@ jobs:
           } >> gradle.properties
 
       - name: Build
-        run: ./gradlew --no-daemon --no-build-cache zipRelease ${{ inputs.no_hide && '-PRIRU_NO_HIDE=true' || '' }}
+        run: |
+          FLAGS=""
+          if [ "${{ github.event_name != 'workflow_dispatch' || inputs.no_hide }}" = "true" ]; then
+            FLAGS="-PRIRU_NO_HIDE=true"
+          fi
+          ./gradlew --no-daemon --no-build-cache zipRelease $FLAGS
 
       - name: Collect artifact
         run: |
