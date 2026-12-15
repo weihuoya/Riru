@@ -3,6 +3,7 @@ SKIPUNZIP=1
 RIRU_API="@RIRU_API@"
 RIRU_VERSION_CODE="@RIRU_VERSION_CODE@"
 RIRU_VERSION_NAME="@RIRU_VERSION_NAME@"
+RIRU_NO_HIDE="@RIRU_NO_HIDE@"
 
 if $BOOTMODE; then
   ui_print "- Installing from Magisk app"
@@ -20,9 +21,9 @@ ui_print "- Installing Riru $RIRU_VERSION_NAME (Riru API $RIRU_API)"
 ui_print "- Magisk version: $MAGISK_VER ($MAGISK_VER_CODE)"
 
 # check android
-if [ "$API" -lt 23 ]; then
+if [ "$API" -lt 28 ]; then
   ui_print "! Unsupported sdk: $API"
-  abort "! Minimal supported sdk is 23 (Android 6.0)"
+  abort "! Minimal supported sdk is 28 (Android 9)"
 else
   ui_print "- Device sdk: $API"
 fi
@@ -75,25 +76,25 @@ mkdir "$MODPATH/system/lib"
 if [ "$ARCH" = "x86" ] || [ "$ARCH" = "x64" ]; then
   ui_print "- Extracting x86 libraries"
   extract "$ZIPFILE" 'lib/x86/libriru.so' "$MODPATH/lib" true
-  extract "$ZIPFILE" 'lib/x86/libriruhide.so' "$MODPATH/lib" true
+  [ "$RIRU_NO_HIDE" = true ] || extract "$ZIPFILE" 'lib/x86/libriruhide.so' "$MODPATH/lib" true
   extract "$ZIPFILE" 'lib/x86/libriruloader.so' "$MODPATH/system/lib" true
 
   if [ "$IS64BIT" = true ]; then
     ui_print "- Extracting x64 libraries"
     extract "$ZIPFILE" 'lib/x86_64/libriru.so' "$MODPATH/lib64" true
-    extract "$ZIPFILE" 'lib/x86_64/libriruhide.so' "$MODPATH/lib64" true
+    [ "$RIRU_NO_HIDE" = true ] || extract "$ZIPFILE" 'lib/x86_64/libriruhide.so' "$MODPATH/lib64" true
     extract "$ZIPFILE" 'lib/x86_64/libriruloader.so' "$MODPATH/system/lib64" true
   fi
 else
   ui_print "- Extracting arm libraries"
   extract "$ZIPFILE" 'lib/armeabi-v7a/libriru.so' "$MODPATH/lib" true
-  extract "$ZIPFILE" 'lib/armeabi-v7a/libriruhide.so' "$MODPATH/lib" true
+  [ "$RIRU_NO_HIDE" = true ] || extract "$ZIPFILE" 'lib/armeabi-v7a/libriruhide.so' "$MODPATH/lib" true
   extract "$ZIPFILE" 'lib/armeabi-v7a/libriruloader.so' "$MODPATH/system/lib" true
 
   if [ "$IS64BIT" = true ]; then
     ui_print "- Extracting arm64 libraries"
     extract "$ZIPFILE" 'lib/arm64-v8a/libriru.so' "$MODPATH/lib64" true
-    extract "$ZIPFILE" 'lib/arm64-v8a/libriruhide.so' "$MODPATH/lib64" true
+    [ "$RIRU_NO_HIDE" = true ] || extract "$ZIPFILE" 'lib/arm64-v8a/libriruhide.so' "$MODPATH/lib64" true
     extract "$ZIPFILE" 'lib/arm64-v8a/libriruloader.so' "$MODPATH/system/lib64" true
   fi
 fi

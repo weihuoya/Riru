@@ -21,11 +21,24 @@ android {
         sourceCompatibility JavaVersion.VERSION_11
         targetCompatibility JavaVersion.VERSION_11
     }
+    signingConfigs {
+        if (rootProject.hasProperty("androidStoreFile")) {
+            create("config") {
+                storeFile rootProject.file(rootProject.property("androidStoreFile"))
+                storePassword rootProject.property("androidStorePassword")
+                keyAlias rootProject.property("androidKeyAlias")
+                keyPassword rootProject.property("androidKeyPassword")
+            }
+        }
+    }
     buildTypes {
         release {
             minifyEnabled true
             shrinkResources true
             proguardFiles 'proguard-rules.pro'
+            if (rootProject.hasProperty("androidStoreFile")) {
+                signingConfig signingConfigs.getByName("config")
+            }
         }
     }
     dependenciesInfo.includeInApk false

@@ -94,10 +94,12 @@ void Entry::Unload(jboolean is_child_zygote) {
 
     hide::HideFromSoList();
 
+#ifndef RIRU_NO_HIDE
     // Child zygote (webview zyote or app zygote) has no "execmem" permission
     if (android_prop::GetApiLevel() < 29 && !is_child_zygote) {
         hide::HideFromMaps();
     }
+#endif
 
     if (self_unload_allowed) {
         SelfUnload();
@@ -110,7 +112,9 @@ init(void *handle, const char* magisk_path, const RirudSocket& rirud) {
     self_handle = handle;
 
     magisk::SetPath(magisk_path);
+#ifndef RIRU_NO_HIDE
     hide::PrepareMapsHideLibrary();
+#endif
     jni::InstallHooks();
     modules::Load(rirud);
 }

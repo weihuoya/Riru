@@ -30,6 +30,12 @@ endif ()
 
 configure_file(template/config.cpp config.cpp)
 
+option(RIRU_NO_HIDE "Do not hide Riru and module libraries from maps" OFF)
+
+if (RIRU_NO_HIDE)
+    add_definitions(-DRIRU_NO_HIDE)
+endif ()
+
 #add_definitions(-DRIRU_VERSION_NAME="${RIRU_VERSION_NAME}")
 #add_definitions(-DRIRU_VERSION_CODE=${RIRU_VERSION_CODE})
 #add_definitions(-DRIRU_API_VERSION=${RIRU_API_VERSION})
@@ -78,9 +84,11 @@ add_library(riru SHARED
 target_include_directories(riru PRIVATE ${CMAKE_SOURCE_DIR})
 target_link_libraries(riru log utils xhook::xhook cxx::cxx proc-maps-parser::proc-maps-parser)
 
-add_library(riruhide SHARED hide/hide.cpp)
-target_include_directories(riruhide PRIVATE ${CMAKE_SOURCE_DIR})
-target_link_libraries(riruhide log utils cxx::cxx proc-maps-parser::proc-maps-parser)
+if (NOT RIRU_NO_HIDE)
+    add_library(riruhide SHARED hide/hide.cpp)
+    target_include_directories(riruhide PRIVATE ${CMAKE_SOURCE_DIR})
+    target_link_libraries(riruhide log utils cxx::cxx proc-maps-parser::proc-maps-parser)
+endif ()
 
 if ("${ANDROID_ABI}" STREQUAL "x86" OR "${ANDROID_ABI}" STREQUAL "x86_64")
     add_definitions(-DHAS_NATIVE_BRIDGE)
@@ -92,8 +100,10 @@ target_link_libraries(riruloader log utils cxx::cxx)
 if (NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
     add_custom_command(TARGET riru POST_BUILD
             COMMAND ${CMAKE_STRIP} --strip-all --remove-section=.comment "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/libriru.so")
-    add_custom_command(TARGET riruhide POST_BUILD
-            COMMAND ${CMAKE_STRIP} --strip-all --remove-section=.comment "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/libriruhide.so")
+    if (NOT RIRU_NO_HIDE)
+        add_custom_command(TARGET riruhide POST_BUILD
+                COMMAND ${CMAKE_STRIP} --strip-all --remove-section=.comment "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/libriruhide.so")
+    endif ()
     add_custom_command(TARGET riruloader POST_BUILD
             COMMAND ${CMAKE_STRIP} --strip-all --remove-section=.comment "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/libriruloader.so")
 endif ()
