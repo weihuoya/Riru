@@ -7,6 +7,10 @@ on:
         description: 'Build with RIRU_NO_HIDE (skip maps hiding)'
         type: boolean
         default: true
+      allow_selinux_disabled:
+        description: 'Allow UID 0 peers when SELinux is disabled (Lepton test builds only)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -74,6 +78,9 @@ jobs:
           FLAGS=""
           if [ "${{ github.event_name != 'workflow_dispatch' || inputs.no_hide }}" = "true" ]; then
             FLAGS="-PRIRU_NO_HIDE=true"
+          fi
+          if [ "${{ github.event_name == 'workflow_dispatch' && inputs.allow_selinux_disabled }}" = "true" ]; then
+            FLAGS="$FLAGS -PRIRU_ALLOW_SELINUX_DISABLED=true"
           fi
           ./gradlew --no-daemon --no-build-cache zipRelease $FLAGS
 

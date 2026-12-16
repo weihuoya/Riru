@@ -6,6 +6,7 @@ def versionNameShort = "v${riruApiVersion}.${versionNameMinor}.${versionNamePatc
 def versionCode = gitCommitCount
 
 def apiVersion = rootProject.ext.riruApiVersion
+def allowSelinuxDisabled = (rootProject.findProperty('RIRU_ALLOW_SELINUX_DISABLED') ?: 'false').toBoolean()
 
 android {
     compileSdkVersion rootProject.ext.targetSdkVersion
@@ -16,6 +17,7 @@ android {
         buildConfigField "int", "RIRU_API_VERSION", "$apiVersion"
         buildConfigField "int", "RIRU_VERSION_CODE", "$versionCode"
         buildConfigField "String", "RIRU_VERSION_NAME", "\"$versionNameShort\""
+        buildConfigField "boolean", "ALLOW_SELINUX_DISABLED", allowSelinuxDisabled.toString()
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_11

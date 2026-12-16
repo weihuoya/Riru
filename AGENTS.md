@@ -59,6 +59,9 @@ Common commands:
 ./gradlew zipRelease            # full build -> out/riru-<version>-release.zip
 ./gradlew zipDebug              # debug variant (verbose logs, unstripped native libs)
 ./gradlew -PRIRU_NO_HIDE=true zipRelease   # skip maps hiding and omit libriruhide.so
+./gradlew -PRIRU_NO_HIDE=true -PRIRU_ALLOW_SELINUX_DISABLED=true zipRelease
+                                           # lab/test builds only: let rirud accept UID 0 peers
+                                           # when SELinux is disabled (Lepton container)
 ./gradlew :riru:assembleRelease # assemble; the variant is finalized by the zip task
 ./gradlew clean                 # deletes build dirs and out/
 
@@ -147,7 +150,7 @@ The workflow does not publish GitHub releases or the AAR. `.github/workflows/iss
 ## Security and compatibility considerations
 
 - Riru executes as root in zygote and in every forked process. Do not add network access, unnecessary allocations, exceptions or long-running work to injection paths.
-- Do not weaken `rirud` authorization: it requires peer uid 0 **and** SELinux context `u:r:zygote:s0`, and restricts private actions to the first connection per PID. The socket is an abstract UNIX socket named `rirud`.
+- Do not weaken `rirud` authorization: it requires peer uid 0 **and** SELinux context `u:r:zygote:s0`, and restricts private actions to the first connection per PID. The socket is an abstract UNIX socket named `rirud`. The opt-in `RIRU_ALLOW_SELINUX_DISABLED` test build switch (default off) only accepts UID 0 peers with a null context when SELinux is disabled; it must not be enabled for device/production builds. When SELinux is disabled, `DaemonUtils.isLoaded()` falls back to checking zygote process names in `/proc/<pid>/comm`.
 - Hiding is intentional, not an accident. Do not add paths, logs or files that make Riru or module libraries easy to detect, and do not remove the `HideFromMaps`/`HideFromSoList` calls. The `RIRU_NO_HIDE` build switch exists only for explicit no-hide builds: it skips `PrepareMapsHideLibrary()` and all `HideFromMaps()` calls, keeps the cheap `HideFromSoList()`, and omits `libriruhide.so` from the ZIP; default builds are unchanged.
 - The native-bridge property must stay `libriruloader.so` while Riru is active. `Daemon` restores the original value after load and on zygote death. Other modules that modify `ro.dalvik.vm.native.bridge` break Riru; the installer surfaces this as a status error.
 - On ROMs with incorrect SELinux rules, module files may be relabeled; `DaemonUtils` checks and resets contexts to `u:object_r:system_file:s0`. Errors are reported rather than hidden.

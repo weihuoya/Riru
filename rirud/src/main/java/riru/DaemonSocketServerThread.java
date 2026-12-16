@@ -369,7 +369,9 @@ public class DaemonSocketServerThread extends Thread {
             var uid = credentials.getUid();
             var pid = credentials.getPid();
             var context = SELinux.getPidContext(pid);
-            if (uid != 0 || !Objects.equals(context, "u:r:zygote:s0")) {
+            boolean selinuxDisabledPeer = BuildConfig.ALLOW_SELINUX_DISABLED
+                    && !DaemonUtils.isSELinuxEnabled() && context == null;
+            if (uid != 0 || (!Objects.equals(context, "u:r:zygote:s0") && !selinuxDisabledPeer)) {
                 socket.close();
                 Log.w(TAG, "Unauthorized peer (" +
                         "uid=" + uid + ", " +
@@ -425,7 +427,7 @@ public class DaemonSocketServerThread extends Thread {
 
     @Override
     public void run() {
-        if (DaemonUtils.hasSELinux()) {
+        if (DaemonUtils.hasSELinux() && DaemonUtils.isSELinuxEnabled()) {
             if (DaemonUtils.setSocketCreateContext("u:r:zygote:s0")) {
                 Log.i(TAG, "Set socket context to u:r:zygote:s0");
             } else {

@@ -31,7 +31,9 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.security.SecureRandom;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -67,6 +69,9 @@ public class DaemonUtils {
     private static boolean fileContext = true;
 
     private static final Set<Integer> zygotePid = Collections.newSetFromMap(new ConcurrentHashMap<>());
+
+    private static final Set<String> ZYGOTE_NAMES = new HashSet<>(Arrays.asList(
+            "zygote", "zygote32", "zygote64", "usap32", "usap64"));
 
     public static void init(String[] args) {
         magiskVersionCode = Integer.parseInt(args[0]);
@@ -121,16 +126,36 @@ public class DaemonUtils {
         }
     }
 
+    public static boolean isSELinuxEnabled() {
+        try {
+            return SELinux.isSELinuxEnabled();
+        } catch (Throwable e) {
+            return true;
+        }
+    }
+
+    private static boolean isZygoteProcess(File process) {
+        try (var reader = new BufferedReader(new FileReader(new File(process, "comm")))) {
+            return ZYGOTE_NAMES.contains(reader.readLine().trim());
+        } catch (Throwable e) {
+            return false;
+        }
+    }
+
     public static boolean isLoaded() {
         var processes = new File("/proc").listFiles((file, s) -> TextUtils.isDigitsOnly(s));
         if (processes == null) {
             Log.w(TAG, "Could not list all processes");
             return false;
         }
+        boolean selinuxEnabled = isSELinuxEnabled();
         for (var process : processes) {
             var pid = Integer.parseInt(process.getName());
-            if (Objects.equals(SELinux.getPidContext(pid), "u:r:zygote:s0") && !zygotePid.contains(pid)) {
-                Log.w(TAG, "Process " + pid + " has zygote context but did not load riru");
+            boolean zygote = selinuxEnabled
+                    ? Objects.equals(SELinux.getPidContext(pid), "u:r:zygote:s0")
+                    : isZygoteProcess(process);
+            if (zygote && !zygotePid.contains(pid)) {
+                Log.w(TAG, "Process " + pid + " is zygote but did not load riru");
                 return false;
             }
         }
