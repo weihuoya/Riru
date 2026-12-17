@@ -42,7 +42,7 @@ public class Daemon implements IBinder.DeathRecipient {
         systemServerBinder.unlinkToDeath(this, 0);
         systemServerBinder = null;
 
-        DaemonUtils.clearLoadedProcess();
+        DaemonUtils.pruneLoadedProcess();
         DaemonUtils.getLoadedModules().clear();
 
         DaemonUtils.writeStatus(R.string.zygote_dead);
@@ -159,6 +159,7 @@ public class Daemon implements IBinder.DeathRecipient {
 
     public static void main(String[] args) {
         DaemonUtils.init(args);
+        DaemonUtils.protectOom();
         DaemonUtils.writeStatus(R.string.app_process);
         int magiskVersionCode = DaemonUtils.getMagiskVersionCode();
         String magiskTmpfsPath = DaemonUtils.getMagiskTmpfsPath();

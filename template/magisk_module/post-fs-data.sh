@@ -15,5 +15,9 @@ sed -Ei 's/^description=(\[.*][[:space:]]*)?/description=[ ⛔ app_process fails
 cd "$MODDIR" || exit
 flock "module.prop"
 mount --bind "$TMPPROP" "$MODDIR/module.prop"
-unshare -m sh -c "/system/bin/app_process -Djava.class.path=rirud.apk /system/bin --nice-name=rirud riru.Daemon $(magisk -V) $(magisk --path) $(getprop ro.dalvik.vm.native.bridge)&"
+if [ -x "$MODDIR/rirud" ] && [ "$(cat /sys/fs/selinux/enforce 2>/dev/null)" != "1" ]; then
+  unshare -m sh -c "$MODDIR/rirud $(magisk -V) $(magisk --path) $(getprop ro.dalvik.vm.native.bridge)&"
+else
+  unshare -m sh -c "/system/bin/app_process -Djava.class.path=rirud.apk /system/bin --nice-name=rirud riru.Daemon $(magisk -V) $(magisk --path) $(getprop ro.dalvik.vm.native.bridge)&"
+fi
 umount "$MODDIR/module.prop"

@@ -31,9 +31,14 @@ endif ()
 configure_file(template/config.cpp config.cpp)
 
 option(RIRU_NO_HIDE "Do not hide Riru and module libraries from maps" OFF)
+option(RIRU_ALLOW_SELINUX_DISABLED "Allow UID 0 peers when SELinux is disabled (test builds)" OFF)
 
 if (RIRU_NO_HIDE)
     add_definitions(-DRIRU_NO_HIDE)
+endif ()
+
+if (RIRU_ALLOW_SELINUX_DISABLED)
+    add_definitions(-DRIRU_ALLOW_SELINUX_DISABLED)
 endif ()
 
 #add_definitions(-DRIRU_VERSION_NAME="${RIRU_VERSION_NAME}")
@@ -97,6 +102,10 @@ endif ()
 add_library(riruloader SHARED loader/loader.cpp ${CMAKE_CURRENT_BINARY_DIR}/config.cpp)
 target_link_libraries(riruloader log utils cxx::cxx)
 
+add_executable(rirud rirud/main.cpp ${CMAKE_CURRENT_BINARY_DIR}/config.cpp)
+target_include_directories(rirud PRIVATE ${CMAKE_SOURCE_DIR})
+target_link_libraries(rirud log cxx::cxx)
+
 if (NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
     add_custom_command(TARGET riru POST_BUILD
             COMMAND ${CMAKE_STRIP} --strip-all --remove-section=.comment "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/libriru.so")
@@ -106,4 +115,6 @@ if (NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
     endif ()
     add_custom_command(TARGET riruloader POST_BUILD
             COMMAND ${CMAKE_STRIP} --strip-all --remove-section=.comment "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/libriruloader.so")
+    add_custom_command(TARGET rirud POST_BUILD
+            COMMAND ${CMAKE_STRIP} --strip-all --remove-section=.comment $<TARGET_FILE:rirud>)
 endif ()

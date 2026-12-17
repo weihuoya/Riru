@@ -126,6 +126,15 @@ public class DaemonUtils {
         }
     }
 
+    public static void protectOom() {
+        if (android.os.Process.myUid() != 0) return;
+        try (var out = new FileOutputStream("/proc/self/oom_score_adj")) {
+            out.write("-900".getBytes());
+        } catch (Throwable e) {
+            Log.w(TAG, "Failed to set oom_score_adj", e);
+        }
+    }
+
     public static boolean isSELinuxEnabled() {
         try {
             return SELinux.isSELinuxEnabled();
@@ -183,8 +192,8 @@ public class DaemonUtils {
         }
     }
 
-    public static void clearLoadedProcess() {
-        zygotePid.clear();
+    public static void pruneLoadedProcess() {
+        zygotePid.removeIf(pid -> !new File("/proc/" + pid).exists());
     }
 
     public static void recordLoadedProcess(int pid) {

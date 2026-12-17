@@ -14,6 +14,7 @@ def versionCode = gitCommitCount
 def apiVersion = rootProject.ext.riruApiVersion
 def minApiVersion = rootProject.ext.riruMinApiVersion
 def riruNoHide = (findProperty('RIRU_NO_HIDE') ?: 'false').toBoolean()
+def riruAllowSelinuxDisabled = (findProperty('RIRU_ALLOW_SELINUX_DISABLED') ?: 'false').toBoolean()
 def moduleProps = [
         id         : "riru-core",
         name       : "Riru",
@@ -42,6 +43,7 @@ android {
                         "-DRIRU_API_VERSION=$apiVersion",
                         "-DRIRU_MIN_API_VERSION=$minApiVersion",
                         "-DRIRU_NO_HIDE=${riruNoHide ? 'ON' : 'OFF'}",
+                        "-DRIRU_ALLOW_SELINUX_DISABLED=${riruAllowSelinuxDisabled ? 'ON' : 'OFF'}",
                         "-DANDROID_STL=none"
                 cppFlags "-std=c++20"
             }
@@ -125,6 +127,10 @@ afterEvaluate {
             from("$buildDir/intermediates/stripped_native_libs/$variantLowered/out/lib") {
                 into 'lib'
                 if (riruNoHide) exclude '**/libriruhide.so'
+            }
+            from("$buildDir/intermediates/cmake/$variantLowered/obj") {
+                include '**/rirud'
+                into 'bin'
             }
             from(project(":rirud").buildDir.absolutePath + "/outputs/apk/$variantLowered/rirud.apk") {
                 include 'rirud.apk'

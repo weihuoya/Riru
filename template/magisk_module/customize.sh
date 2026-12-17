@@ -105,6 +105,14 @@ set_perm_recursive "$MODPATH" 0 0 0755 0644
 ui_print "- Extracting rirud"
 extract "$ZIPFILE" "rirud.apk" "$MODPATH"
 set_perm "$MODPATH/rirud.apk" 0 0 0600
+if [ "$ARCH" = "arm" ] || [ "$ARCH" = "arm64" ]; then
+  if [ "$IS64BIT" = true ]; then
+    extract "$ZIPFILE" 'bin/arm64-v8a/rirud' "$MODPATH" true
+  else
+    extract "$ZIPFILE" 'bin/armeabi-v7a/rirud' "$MODPATH" true
+  fi
+  set_perm "$MODPATH/rirud" 0 0 0755
+fi
 
 ui_print "- Checking if your ROM has incorrect SELinux rules"
 /system/bin/app_process -Djava.class.path="$MODPATH/rirud.apk" /system/bin --nice-name=riru_installer riru.Installer --check-selinux
