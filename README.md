@@ -40,6 +40,15 @@ Android 9+ devices rooted with [Magisk](https://github.com/topjohnwu/Magisk)
 
   A typical example is, some "optimize" modules change this property. Since changing this property is meaningless for "optimization", their quality is very questionable. In fact, changing properties for optimization is a joke.
 
+### Native daemon runtime controls
+
+Native `rirud` supports two optional environment variables for manually staged deployments:
+
+* `RIRU_LOADER_PATH=/absolute/path/libriruloader.so` uses the same absolute loader path for native-bridge property checks and restoration after zygote death. A relative path is rejected before daemon initialization.
+* `RIRU_NO_AUTO_RESTART=1` disables the daemon's automatic zygote restart when Riru is not loaded. The operator must explicitly restart zygote after the daemon and socket checks pass.
+
+Both controls are disabled by default. They only apply to the native daemon, not the Java fallback.
+
 ## How Riru works?
 
 * How to inject into the zygote process?

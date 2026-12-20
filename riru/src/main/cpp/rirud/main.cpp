@@ -107,7 +107,9 @@ pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 
 std::string g_magisk_path;
 std::string g_original_bridge = "0";
+std::string g_riru_loader = kRiruLoader;
 std::string g_dev_random;
+bool g_no_auto_restart = false;
 bool g_selinux_enabled = false;
 bool g_has32 = false;
 bool g_has64 = false;
@@ -669,12 +671,16 @@ void evaluate_zygote_state() {
     LOGW("Riru is not loaded.");
     if (g_allow_restart) {
         g_allow_restart = false;
-        restart_zygote();
-        return;
+        if (!g_no_auto_restart) {
+            restart_zygote();
+            return;
+        }
+        LOGW("Automatic zygote restart is disabled");
+    } else {
+        LOGW("Restarting zygote does not help");
     }
-    LOGW("Restarting zygote does not help");
     std::string prop;
-    if (!read_property(kNativeBridgeProp, prop) || prop != kRiruLoader) {
+    if (!read_property(kNativeBridgeProp, prop) || prop != g_riru_loader) {
         write_module_prop_status(status_bad_prop());
     } else {
         write_module_prop_status(status_not_loaded());
@@ -690,8 +696,8 @@ void on_system_server_died() {
 
     write_module_prop_status(status_zygote_dead());
 
-    LOGI("Zygote is probably dead, reset native bridge to %s...", kRiruLoader);
-    reset_native_bridge(kRiruLoader);
+    LOGI("Zygote is probably dead, reset native bridge to %s...", g_riru_loader.c_str());
+    reset_native_bridge(g_riru_loader);
 
     LOGI("Zygote is probably dead, delete existing /dev/riru folders...");
     delete_dev_folder();
@@ -1084,6 +1090,17 @@ int main(int argc, char **argv) {
     if (argc >= 4) g_original_bridge = argv[3];
     if (g_original_bridge.empty()) g_original_bridge = "0";
 
+    const char *no_auto_restart = getenv("RIRU_NO_AUTO_RESTART");
+    g_no_auto_restart = no_auto_restart && strcmp(no_auto_restart, "1") == 0;
+    const char *loader_path = getenv("RIRU_LOADER_PATH");
+    if (loader_path && *loader_path) {
+        if (loader_path[0] != '/') {
+            LOGE("RIRU_LOADER_PATH must be absolute: %s", loader_path);
+            return 2;
+        }
+        g_riru_loader = loader_path;
+    }
+
     g_selinux_enabled = detect_selinux_enabled();
     g_has32 = abilist_has(false);
     g_has64 = abilist_has(true);
@@ -1092,6 +1109,8 @@ int main(int argc, char **argv) {
     LOGI("Magisk version is %s", argv[1]);
     LOGI("Magisk tmpfs path is %s", g_magisk_path.c_str());
     LOGI("Original native bridge is %s", g_original_bridge.c_str());
+    LOGI("Riru loader is %s", g_riru_loader.c_str());
+    LOGI("Automatic zygote restart is %s", g_no_auto_restart ? "disabled" : "enabled");
     LOGI("Dev random is %s", get_dev_random().c_str());
 
     protect_oom();
