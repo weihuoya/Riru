@@ -40,13 +40,13 @@ Runtime code runs as root inside zygote and every process forked from it. A cras
 Required toolchain (pinned by the build and CI):
 
 - Gradle 8.4 (wrapper with pinned `distributionSha256Sum`), Android Gradle Plugin 8.1.2, JDK 17 for running Gradle and `sdkmanager`. Java source/target compatibility remains 11.
-- Android SDK platform 33, build-tools 33.0.0.
+- Android SDK platform 33, build-tools 34.0.0 (AGP 8.1.2 minimum is 33.0.1 and defaults to 34.0.0).
 - NDK 25.1.8937393, CMake 3.22.1 (exact version pinned in `externalNativeBuild.cmake.version`, not `3.22.1+`).
 - Native code is C++20 (`-std=c++20`). Gradle passes `ANDROID_STL=none`; the project links the vendored static `cxx` target built from `external/cxx` (still compiled with C++17 flags internally per upstream recipe) instead of the NDK STL.
 - The project has **no external Maven library dependencies** and no AGP Prefab packages: `riru` and `rirud` depend only on `project(':little-endian')` and `compileOnly project(':stub')`. `settings.gradle` keeps `google()` and `mavenCentral()` for Android Gradle Plugin resolution only (the `s01.oss.sonatype.org` repository and `mavenLocal()` are not needed). Gradle, AGP 8.1.2, NDK 25.1 and SDK build-tools are still build toolchain downloads, not bundled libraries.
 - Only `arm64-v8a` and `armeabi-v7a` are built (`abiFilters` in `riru/build.gradle`). The x86 branches in `loader/loader.cpp` and `customize.sh` are legacy and are not exercised by the current Gradle build.
 - SDK location comes from `ANDROID_HOME`/`ANDROID_SDK_ROOT` or an untracked `local.properties`.
-- AGP 8 conventions: `riru` and `rirud` declare `namespace` and `applicationId` explicitly (`riru.core` and `riru.rirud`) and omit `package` from `AndroidManifest.xml`. Archive tasks use `archiveFileName`/`destinationDirectory` (Gradle 8 removed `archiveName`/`destinationDir`). Native packaging locates stripped `.so` files and the native `rirud` executable under `build/intermediates` by relative-path matching (AGP 8 puts native objects in `intermediates/cxx/<Variant>/<hash>/obj/...`, older AGP in `intermediates/cmake/<variant>/obj/...`) and rewrites them to `lib/<abi>/*.so` and `bin/<abi>/rirud`. `rirud` sets `buildFeatures.buildConfig = true` explicitly and keeps `riru.**` via ProGuard rules to stay safe under AGP 8's default R8 full mode.
+- AGP 8 conventions: `riru` and `rirud` declare `namespace` and `applicationId` explicitly (`riru.core` and `riru.rirud`) and omit `package` from `AndroidManifest.xml`. Archive tasks use `archiveFileName`/`destinationDirectory` (Gradle 8 removed `archiveName`/`destinationDir`). Native packaging resolves `.../<variant>/out/lib` directories under `intermediates/stripped_native_libs` and `obj` directories (containing `<abi>/rirud`) under `intermediates/cxx` or `intermediates/cmake` at execution time, rooting `from(...)` at those directories so files land at `lib/<abi>/*.so` and `bin/<abi>/rirud` without `eachFile` path rewriting (with `includeEmptyDirs = false`). `rirud` sets `buildFeatures.buildConfig = true` explicitly and keeps `riru.**` via ProGuard rules to stay safe under AGP 8's default R8 full mode.
 
 Versioning is derived from Git, not from a property file:
 
@@ -181,7 +181,7 @@ Expected and pass criteria:
 
 - checks out with full history and pins `refs/remotes/origin/master` directly to commit SHA `ab3086ec9fdadc5d6eab86998f557f87de204280` (the `v26.1.7` base commit; independent of remote tags);
 - installs JDK 17 and uses it for both `sdkmanager` and Gradle;
-- installs platform 33, build-tools 33.0.0, NDK 25.1.8937393 and CMake 3.22.1;
+- installs platform 33, build-tools 34.0.0, NDK 25.1.8937393 and CMake 3.22.1;
 - optionally configures APK signing from `KEY_STORE`, `KEY_STORE_PASSWORD`, `ALIAS`, `KEY_PASSWORD` secrets, writing `androidStoreFile`/`androidStorePassword`/`androidKeyAlias`/`androidKeyPassword` into `gradle.properties`;
 - runs `./gradlew --no-daemon --no-build-cache zipRelease`;
 - uploads `dist/` (the release zip only, no outer `SHA256SUMS`) as the `riru-release` Actions artifact for every run.

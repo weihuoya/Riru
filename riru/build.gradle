@@ -1,6 +1,5 @@
 import org.apache.tools.ant.filters.FixCrLfFilter
 import org.apache.tools.ant.filters.ReplaceTokens
-import org.gradle.api.file.RelativePath
 
 import java.security.MessageDigest
 
@@ -86,6 +85,23 @@ android.applicationVariants.all { variant ->
     }
 }
 
+def collectDirs = { File root, String name ->
+    def found = []
+    if (root.isDirectory()) {
+        def stack = [root] as java.util.ArrayDeque
+        while (!stack.isEmpty()) {
+            def current = stack.removeFirst()
+            current.listFiles()?.each { sub ->
+                if (sub.isDirectory()) {
+                    if (sub.name == name) found << sub
+                    stack.addLast(sub)
+                }
+            }
+        }
+    }
+    return found
+}
+
 afterEvaluate {
     android.applicationVariants.forEach { variant ->
         def variantCapped = variant.name.capitalize()
@@ -93,6 +109,7 @@ afterEvaluate {
 
         def zipName = "riru-${versionName}-${variantLowered}.zip"
         def magiskDir = file("$outDir/magisk_module_$variantLowered")
+        def interPath = "$buildDir/intermediates"
 
         task("prepareMagiskFiles${variantCapped}", type: Sync) {
             dependsOn(":rirud:assemble$variantCapped")
@@ -122,38 +139,30 @@ afterEvaluate {
                 filter(FixCrLfFilter.class,
                         eol: FixCrLfFilter.CrLf.newInstance("lf"))
             }
-            from("$buildDir/intermediates/stripped_native_libs") {
-                include "**/out/lib/**/*.so"
+            from({
+                collectDirs(file("$interPath/stripped_native_libs"), 'lib').findAll { d ->
+                    d.parentFile.name == 'out' && d.parentFile.parentFile.name.equalsIgnoreCase(variantLowered)
+                }
+            }) {
                 into 'lib'
+                includeEmptyDirs = false
                 if (riruNoHide) exclude '**/libriruhide.so'
-                eachFile { f ->
-                    def segs = f.relativePath.segments
-                    def libIdx = segs.toList().lastIndexOf('lib')
-                    if (segs.length < 5 || !segs[0].equalsIgnoreCase(variantLowered) ||
-                            libIdx != segs.length - 3) {
-                        f.exclude()
-                        return
-                    }
-                    f.relativePath = new RelativePath(true, "${segs[libIdx + 1]}/${segs[libIdx + 2]}")
-                }
             }
-            from("$buildDir/intermediates") {
-                include "**/obj/**/rirud"
-                into 'bin'
-                eachFile { f ->
-                    def segs = f.relativePath.segments
-                    def objIdx = segs.toList().lastIndexOf('obj')
-                    if (objIdx < 1 || objIdx + 2 != segs.length - 1) {
-                        f.exclude()
-                        return
-                    }
-                    def dirSegs = segs[0..<objIdx]
-                    if (!dirSegs.any { it.equalsIgnoreCase(variantLowered) || it.equalsIgnoreCase(variantCapped) }) {
-                        f.exclude()
-                        return
-                    }
-                    f.relativePath = new RelativePath(true, "${segs[objIdx + 1]}/rirud")
+            from({
+                def candidates = collectDirs(new File(interPath, 'cxx'), 'obj') +
+                        collectDirs(new File(interPath, 'cmake'), 'obj')
+                candidates.findAll { d ->
+                    def segs = d.path.tokenize(File.separator)
+                    def matchVariant = variantLowered == 'debug'
+                            ? segs.any { it.equalsIgnoreCase('debug') }
+                            : !segs.any { it.equalsIgnoreCase('debug') }
+                    matchVariant && (new File(d, 'arm64-v8a/rirud').isFile() ||
+                            new File(d, 'armeabi-v7a/rirud').isFile())
                 }
+            }) {
+                into 'bin'
+                include '*/rirud'
+                includeEmptyDirs = false
             }
             from(project(":rirud").buildDir.absolutePath + "/outputs/apk/$variantLowered/rirud.apk") {
                 include 'rirud.apk'

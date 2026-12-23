@@ -27,7 +27,7 @@ def gitCommand = { String... args ->
 ext {
     minSdkVersion = 28
     targetSdkVersion = 33
-    buildToolsVersion = "33.0.0"
+    buildToolsVersion = "34.0.0"
 
     riruApiVersion = 26
     riruMinApiVersion = 24
