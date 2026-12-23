@@ -13,7 +13,7 @@ on:
         default: false
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -28,10 +28,9 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Pin version to release tag
+      - name: Pin version base
         run: |
-          git fetch --no-tags origin master:refs/remotes/origin/master
-          git update-ref refs/remotes/origin/master "$(git rev-parse v26.1.7^{commit})"
+          git update-ref refs/remotes/origin/master ab3086ec9fdadc5d6eab86998f557f87de204280
 
       - name: Set up JDK 17 for sdkmanager
         uses: actions/setup-java@v6
@@ -96,3 +95,18 @@ jobs:
           name: riru-release
           path: dist/
           if-no-files-found: error
+
+      - name: Publish latest release
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.allow_selinux_disabled == false }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Latest
+          target_commitish: main
+          body: |
+            Latest build: `${{ github.sha }}`
+          files: |
+            dist/*.zip
+            dist/SHA256SUMS
+          overwrite_files: true
+          make_latest: true

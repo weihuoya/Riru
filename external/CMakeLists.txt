@@ -67,8 +67,7 @@ target_compile_options(cxx PRIVATE
         -ffunction-sections
         -fdata-sections
         -Wno-macro-redefined
-        -Wno-unknown-attributes
-        -D__ANDROID_API__=1)
+        -Wno-unknown-attributes)
 target_compile_definitions(cxx PRIVATE
         LIBCXX_BUILDING_LIBCXXABI
         _LIBCPP_NO_EXCEPTIONS

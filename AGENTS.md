@@ -27,7 +27,7 @@ Runtime code runs as root inside zygote and every process forked from it. A cras
 - `stub/` — `java-library` with compile-only `android.os` classes (`SELinux`, `ServiceManager`, `SystemProperties`, `IBinder`). `riru` and `rirud` use `compileOnly project(':stub')`, so these classes exist only to satisfy the compiler; the real framework classes are used at runtime. Add methods here when new hidden APIs are needed.
 - `external/` — vendored third-party sources and a local Java library module that replace all former Maven `dev.rikka.*` runtime/library dependencies and Prefab packages. `external/CMakeLists.txt` builds the native static libraries (`cxx`, `xhook`, `proc-maps-parser`) with the aliases `cxx::cxx`, `xhook::xhook`, and `proc-maps-parser::proc-maps-parser`.
   - `external/xhook/` — xHook 1.2.0 from `RikkaW/xhook-prefab` commit `8326a44ebb90e992af88306d972e181400498dad` (source files unchanged since its initial commit; iQIYI xHook, MIT/BSD license in `LICENSE`; Rikka's trimmed variant without exported default visibility and without `xh_jni.c`). Public header: `external/xhook/include/xhook.h`.
-  - `external/cxx/` — `topjohnwu/libcxx` commit `b74fd5905f1064c1a33b213fca58b45441651ad1` (the `cxx-source` submodule pinned by `RikkaW/libcxx-prefab` tag `v1.2.0`; LLVM libc++ 11.0.0 `_LIBCPP_VERSION` 11000 plus `libc++abi` sources, dual MIT/University of Illinois license in `LICENSE.TXT`). Source lists and compile flags/defines in `external/CMakeLists.txt` mirror `external/cxx/Android.mk` (`__ANDROID_API__=1` for the library itself, PIC static library, no exceptions/RTTI). Upstream `Android.mk` is kept only as a reference for flags; `CMakeLists.txt` in it is not used. Do not substitute default NDK STL or standard NDK prebuilt libc++ without checking `ANDROID_STL=none` and ABI/size behavior.
+  - `external/cxx/` — `topjohnwu/libcxx` commit `b74fd5905f1064c1a33b213fca58b45441651ad1` (the `cxx-source` submodule pinned by `RikkaW/libcxx-prefab` tag `v1.2.0`; LLVM libc++ 11.0.0 `_LIBCPP_VERSION` 11000 plus `libc++abi` sources, dual MIT/University of Illinois license in `LICENSE.TXT`). Source lists and compile flags/defines in `external/CMakeLists.txt` mirror `external/cxx/Android.mk` (compiled with the project's normal NDK API level so bionic math/signal availability and `_LIBCPP_HAS_*` macros match consumers, PIC static library, no exceptions/RTTI). Upstream `Android.mk` is kept only as a reference for flags; `CMakeLists.txt` in it is not used. Do not substitute default NDK STL or standard NDK prebuilt libc++ without checking `ANDROID_STL=none` and ABI/size behavior.
   - `external/proc-maps-parser/` — proc-maps-parser 1.0.0 from `RikkaW/proc-maps-parser-prefab` commit `d62313b5e21f6efe1606d426f2e9a5b7a4c55d42` (includes Riru's no-temporary-buffer patch; permissive MIT license in `LICENSE`). Its `include/pmparser.h` is exported via the target's `PUBLIC` include dir; the duplicate header formerly in `riru/src/main/cpp/include/` was removed.
   - `external/little-endian/` — `little-endian-data-stream` 1.0.2 Java sources (`rikka.io.LittleEndianDataInputStream` / `LittleEndianDataOutputStream`, package `rikka.io` unchanged) from `RikkaApps/RikkaX` commit `ae15cd4057ce232aac4a12681973fd89bdcbb6e5` (Java files identical to the 2021-11-27 1.0.2 release fix; MIT license in `LICENSE`). Configured as local `java-library` project `:little-endian` via `settings.gradle` (`projectDir = external/little-endian`). The single `@NonNull` parameter annotation and `androidx.annotation` dependency were removed. One upstream 1.0.2 bug was fixed in this vendored copy: `readLong()` used 32-bit `int` shifts by 24 for all bytes, so it was rewritten with proper 64-bit `long` shifts and `0xFFL` masks (this also fixes `readDouble()`).
 - `template/magisk_module/` — Magisk module template: `customize.sh`, `post-fs-data.sh`, `service.sh`, `module.prop`, `uninstall.sh`, `verify.sh`, `util_functions.sh`.
@@ -51,7 +51,7 @@ Versioning is derived from Git, not from a property file:
 
 - `riruApiVersion = 26`, `riruMinApiVersion = 24`, `versionNameMinor = 1`, `versionNamePatch = 7` are in root `build.gradle`.
 - `versionName = v26.1.7.r<commit-count>.<10-char-hash>`, `versionCode = <commit-count>`.
-- Both are computed from `refs/remotes/origin/master`, **not from HEAD**. Root `build.gradle` runs the `git` CLI (`git rev-parse --short=10` and `git rev-list --count`) through `ProcessBuilder` without JGit or other buildscript Maven dependencies. If the ref is missing or `git` fails, Gradle configuration throws an error; if it is stale, the version does not reflect your working tree. CI explicitly pins it to the v26.1.7 tag commit for reproducibility:
+- Both are computed from `refs/remotes/origin/master`, **not from HEAD**. Root `build.gradle` runs the `git` CLI (`git rev-parse --short=10` and `git rev-list --count`) through `ProcessBuilder` without JGit or other buildscript Maven dependencies. If the ref is missing or `git` fails, Gradle configuration throws an error; if it is stale, the version does not reflect your working tree. CI explicitly pins it to the `v26.1.7` base commit SHA `ab3086ec9fdadc5d6eab86998f557f87de204280` directly via `git update-ref` (no tag or remote branch fetch required, so repository tags can be removed without breaking version computation):
 
 ```bash
 git fetch --no-tags origin master:refs/remotes/origin/master
@@ -163,27 +163,30 @@ gh run download <run-id-1> -R <owner>/Riru -n riru-release -D <dir-default>
 gh run download <run-id-2> -R <owner>/Riru -n riru-release -D <dir-lepton>
 (cd <dir-default> && sha256sum -c SHA256SUMS)
 (cd <dir-lepton> && sha256sum -c SHA256SUMS)
+gh release view latest -R <owner>/Riru --json tagName,assets
 ```
 
 Expected and pass criteria:
 
-- Both CI runs succeed; outer and per-file `.sha256sum` hashes match (`sha256sum` for every packaged file with a sibling `.sha256sum`).
+- Both CI runs succeed; outer `SHA256SUMS` and per-file `.sha256sum` hashes match.
+- `gh release view latest` reports tag `latest` and contains exactly one release zip plus `SHA256SUMS` from the standard (`no_hide=false`, `allow_selinux_disabled=false`) build; downloading that release zip and checking its sha256 against `SHA256SUMS` succeeds. Lab (`allow_selinux_disabled=true`) runs do not alter or overwrite release `latest` assets.
 - ZIPs contain `lib/arm64-v8a/libriru.so`, `lib/armeabi-v7a/libriru.so`, `lib/arm64-v8a/libriruloader.so`, `bin/arm64-v8a/rirud`, `rirud.apk`, and `module.prop`; `lib/arm64-v8a/libriruhide.so` is present only when `no_hide=false`. Link `libc++`/`liblog` with `readelf -d` (or `llvm-readelf -d`): native executables/libraries must not require `libc++_shared.so` from Maven Prefab (they statically link the vendored `cxx`).
 - Host-side `LittleEndian` unit check (JDK 17): compile the two Java files in `external/little-endian/src/main/java/rikka/io/` together with a small `main` test that round-trips `writeLong`/`readLong` for `0L`, `0x0102030405060708L`, `-1L`, `Long.MIN_VALUE`, `Long.MAX_VALUE`, `0x80000000FFFFFFFFL`, round-trips `writeDouble`/`readDouble` for `0.0`, `-0.0`, `1.25`, `-123.456`, `Double.MAX_VALUE`, `Double.MIN_VALUE` (compare with `Double.doubleToRawLongBits`), checks little-endian byte order of `writeInt`, and verifies `close()` closes the wrapped `InputStream`. Pass criteria: process exits 0 with no `AssertionError`. Upstream 1.0.2 fails the `readLong` assertions; the vendored fixed source passes.
 - On a rooted device or a Lepton test container (`no_hide=true`, `allow_selinux_disabled=true`): `ro.dalvik.vm.native.bridge` resets to `0`; logcat `Riru64` (and 32-bit `Riru` where present) shows `module loaded: ...` and `replaced com.android.internal.os.Zygote#...` (proving vendored `xhook` PLT hooks work); zygote's `libriru` reads modules over the `rirud` socket (proves native socket and proc/maps handling work). `module.prop` `description=` contains plain ASCII English text (`Riru is working normally. Loaded <n> modules...`) with substituted numbers and no `%zu`/`%s` literals or non-ASCII characters (proves native `rirud` `snprintf` status formatting).
 
 ## CI and release
 
-`.github/workflows/main.yml` runs only through manual dispatch. It:
+`.github/workflows/main.yml` runs only through manual dispatch (permissions `contents: write`). It:
 
-- checks out with full history and pins `refs/remotes/origin/master` to the `v26.1.7` tag commit;
+- checks out with full history and pins `refs/remotes/origin/master` directly to commit SHA `ab3086ec9fdadc5d6eab86998f557f87de204280` (the `v26.1.7` base commit; independent of remote tags);
 - installs JDK 17 for `sdkmanager`, then JDK 11 for Gradle;
 - installs platform 33, build-tools 33.0.0, NDK 25.1.8937393 and CMake 3.22.1;
 - optionally configures APK signing from `KEY_STORE`, `KEY_STORE_PASSWORD`, `ALIAS`, `KEY_PASSWORD` secrets, writing `androidStoreFile`/`androidStorePassword`/`androidKeyAlias`/`androidKeyPassword` into `gradle.properties`;
 - runs `./gradlew --no-daemon --no-build-cache zipRelease`;
-- uploads `out/riru-*-release.zip` plus an outer `SHA256SUMS` as the `riru-release` artifact.
+- uploads `dist/` (the release zip plus `SHA256SUMS`) as the `riru-release` Actions artifact for every run.
+- for standard builds (`allow_selinux_disabled=false`), also publishes `dist/*.zip` and `dist/SHA256SUMS` to the GitHub Release with tag `latest` (`Latest`) via `softprops/action-gh-release@v2` with `overwrite_files: true` and `make_latest: true`. Lab builds with `allow_selinux_disabled=true` intentionally skip release publishing so they never overwrite the standard `latest` release.
 
-The workflow does not publish GitHub releases or the AAR. `.github/workflows/issue.yml` auto-closes issues mentioning EdXposed or Exposed; it is unrelated to the build.
+The workflow publishes only the `latest` GitHub Release and does not publish the AAR. Repository version tags and old releases are not needed by CI. `.github/workflows/issue.yml` auto-closes issues mentioning EdXposed or Exposed; it is unrelated to the build.
 
 ## Security and compatibility considerations
 
