@@ -87,7 +87,6 @@ jobs:
         run: |
           mkdir -p dist
           cp out/riru-*-release.zip dist/
-          (cd dist && sha256sum *.zip > SHA256SUMS)
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7
@@ -107,6 +106,5 @@ jobs:
             Latest build: `${{ github.sha }}`
           files: |
             dist/*.zip
-            dist/SHA256SUMS
           overwrite_files: true
           make_latest: true
