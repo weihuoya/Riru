@@ -15,12 +15,11 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        maven { url "https://s01.oss.sonatype.org/content/repositories/releases/" }
-        mavenLocal()
     }
 }
 
-include ':riru', ':stub', ':rirud'
+include ':riru', ':stub', ':rirud', ':little-endian'
+project(':little-endian').projectDir = file('external/little-endian')
 
 import org.apache.tools.ant.DirectoryScanner
 

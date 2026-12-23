@@ -50,7 +50,7 @@ android {
 }
 
 dependencies {
-    implementation 'dev.rikka.rikkax.io:little-endian-data-stream:1.0.2'
+    implementation project(':little-endian')
     compileOnly project(':stub')
 }
 

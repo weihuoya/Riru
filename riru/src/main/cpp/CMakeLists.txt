@@ -65,9 +65,7 @@ set(${C_FLAGS_WITH_BUILD_TYPE} "${${CXX_FLAGS_WITH_BUILD_TYPE}} ${C_FLAGS}")
 set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} ${LINKER_FLAGS}")
 set(CMAKE_MODULE_LINKER_FLAGS "${CMAKE_MODULE_LINKER_FLAGS} ${LINKER_FLAGS}")
 
-find_package(xhook REQUIRED CONFIG)
-find_package(cxx REQUIRED CONFIG)
-find_package(proc-maps-parser REQUIRED CONFIG)
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../../../external ${CMAKE_CURRENT_BINARY_DIR}/external)
 
 include_directories(include)
 include_directories(include_riru)

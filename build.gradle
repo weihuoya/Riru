@@ -1,17 +1,4 @@
 import org.apache.tools.ant.filters.FixCrLfFilter
-import org.eclipse.jgit.api.Git
-import org.eclipse.jgit.internal.storage.file.FileRepository
-
-import java.util.stream.StreamSupport
-
-buildscript {
-    repositories {
-        mavenCentral()
-    }
-    dependencies {
-        classpath 'org.eclipse.jgit:org.eclipse.jgit:5.10.0.202012080955-r'
-    }
-}
 
 plugins {
     id 'idea'
@@ -25,6 +12,18 @@ idea.module {
     resourceDirs += file('docs')
 }
 
+def gitCommand = { String... args ->
+    def pb = new ProcessBuilder(['git'] + args.toList())
+    pb.directory(rootDir)
+    pb.redirectErrorStream(true)
+    def proc = pb.start()
+    def output = proc.inputStream.getText('UTF-8').trim()
+    if (proc.waitFor() != 0) {
+        throw new GradleException("git ${args.join(' ')} failed: ${output}")
+    }
+    return output
+}
+
 ext {
     minSdkVersion = 28
     targetSdkVersion = 33
@@ -33,10 +32,8 @@ ext {
     riruApiVersion = 26
     riruMinApiVersion = 24
 
-    repo = new FileRepository(rootProject.file(".git"))
-    gitObjectId = repo.refDatabase.exactRef("refs/remotes/origin/master").objectId
-    gitCommitId = gitObjectId.abbreviate(10).name()
-    gitCommitCount = StreamSupport.stream(new Git(repo).log().add(gitObjectId).call().spliterator(), false).count()
+    gitCommitId = gitCommand('rev-parse', '--short=10', 'refs/remotes/origin/master')
+    gitCommitCount = Integer.parseInt(gitCommand('rev-list', '--count', 'refs/remotes/origin/master'))
 
     versionNameMinor = 1
     versionNamePatch = 7

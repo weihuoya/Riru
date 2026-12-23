@@ -60,9 +60,6 @@ android {
             proguardFiles 'proguard-rules.pro'
         }
     }
-    buildFeatures {
-        prefab true
-    }
     externalNativeBuild {
         cmake {
             path "src/main/cpp/CMakeLists.txt"
@@ -76,10 +73,7 @@ android {
 }
 
 dependencies {
-    implementation 'dev.rikka.ndk.thirdparty:xhook:1.2.0'
-    implementation 'dev.rikka.ndk.thirdparty:cxx:1.2.0'
-    implementation 'dev.rikka.ndk.thirdparty:proc-maps-parser:1.0.0'
-    implementation 'dev.rikka.rikkax.io:little-endian-data-stream:1.0.2'
+    implementation project(':little-endian')
     compileOnly project(':stub')
 }
 

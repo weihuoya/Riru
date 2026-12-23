@@ -25,6 +25,11 @@ Runtime code runs as root inside zygote and every process forked from it. A cras
   - `src/main/cpp/CMakeLists.txt` — native build; produces `libriru.so`, `libriruhide.so`, `libriruloader.so`.
 - `rirud/` — a Java Android app (`rirud.apk`) that is not installed normally. `post-fs-data.sh` prefers the native `rirud` executable built from `riru/src/main/cpp/rirud/main.cpp` (packaged under `bin/<abi>/rirud`) when SELinux is permissive or disabled. Enforcing systems use `riru.Daemon` through `app_process`, which retains file-context checks and repair. The daemon exposes a root-only UNIX socket that zygote uses to enumerate modules and read files it cannot access itself.
 - `stub/` — `java-library` with compile-only `android.os` classes (`SELinux`, `ServiceManager`, `SystemProperties`, `IBinder`). `riru` and `rirud` use `compileOnly project(':stub')`, so these classes exist only to satisfy the compiler; the real framework classes are used at runtime. Add methods here when new hidden APIs are needed.
+- `external/` — vendored third-party sources and a local Java library module that replace all former Maven `dev.rikka.*` runtime/library dependencies and Prefab packages. `external/CMakeLists.txt` builds the native static libraries (`cxx`, `xhook`, `proc-maps-parser`) with the aliases `cxx::cxx`, `xhook::xhook`, and `proc-maps-parser::proc-maps-parser`.
+  - `external/xhook/` — xHook 1.2.0 from `RikkaW/xhook-prefab` commit `8326a44ebb90e992af88306d972e181400498dad` (source files unchanged since its initial commit; iQIYI xHook, MIT/BSD license in `LICENSE`; Rikka's trimmed variant without exported default visibility and without `xh_jni.c`). Public header: `external/xhook/include/xhook.h`.
+  - `external/cxx/` — `topjohnwu/libcxx` commit `b74fd5905f1064c1a33b213fca58b45441651ad1` (the `cxx-source` submodule pinned by `RikkaW/libcxx-prefab` tag `v1.2.0`; LLVM libc++ 11.0.0 `_LIBCPP_VERSION` 11000 plus `libc++abi` sources, dual MIT/University of Illinois license in `LICENSE.TXT`). Source lists and compile flags/defines in `external/CMakeLists.txt` mirror `external/cxx/Android.mk` (`__ANDROID_API__=1` for the library itself, PIC static library, no exceptions/RTTI). Upstream `Android.mk` is kept only as a reference for flags; `CMakeLists.txt` in it is not used. Do not substitute default NDK STL or standard NDK prebuilt libc++ without checking `ANDROID_STL=none` and ABI/size behavior.
+  - `external/proc-maps-parser/` — proc-maps-parser 1.0.0 from `RikkaW/proc-maps-parser-prefab` commit `d62313b5e21f6efe1606d426f2e9a5b7a4c55d42` (includes Riru's no-temporary-buffer patch; permissive MIT license in `LICENSE`). Its `include/pmparser.h` is exported via the target's `PUBLIC` include dir; the duplicate header formerly in `riru/src/main/cpp/include/` was removed.
+  - `external/little-endian/` — `little-endian-data-stream` 1.0.2 Java sources (`rikka.io.LittleEndianDataInputStream` / `LittleEndianDataOutputStream`, package `rikka.io` unchanged) from `RikkaApps/RikkaX` commit `ae15cd4057ce232aac4a12681973fd89bdcbb6e5` (Java files identical to the 2021-11-27 1.0.2 release fix; MIT license in `LICENSE`). Configured as local `java-library` project `:little-endian` via `settings.gradle` (`projectDir = external/little-endian`). The single `@NonNull` parameter annotation and `androidx.annotation` dependency were removed.
 - `template/magisk_module/` — Magisk module template: `customize.sh`, `post-fs-data.sh`, `service.sh`, `module.prop`, `uninstall.sh`, `verify.sh`, `util_functions.sh`.
 - `template/aar/` — templates for publishing the module API as a prefab AAR/POM.
 - Root `build.gradle`, `settings.gradle`, `gradle.properties` — versions, Git-derived versioning, AAR publication. Build output goes to `out/`.
@@ -37,7 +42,8 @@ Required toolchain (pinned by the build and CI):
 - Gradle 7.5.1 (wrapper), Android Gradle Plugin 7.2.2, JDK 11 for Gradle.
 - Android SDK platform 33, build-tools 33.0.0.
 - NDK 25.1.8937393, CMake 3.22.1+.
-- Native code is C++20 (`-std=c++20`). Gradle passes `ANDROID_STL=none`; the project links Rikka's prefab `cxx` package instead of the NDK STL.
+- Native code is C++20 (`-std=c++20`). Gradle passes `ANDROID_STL=none`; the project links the vendored static `cxx` target built from `external/cxx` (still compiled with C++17 flags internally per upstream recipe) instead of the NDK STL.
+- The project has **no external Maven library dependencies** and no AGP Prefab packages: `riru` and `rirud` depend only on `project(':little-endian')` and `compileOnly project(':stub')`. `settings.gradle` keeps `google()` and `mavenCentral()` for Android Gradle Plugin resolution only (the `s01.oss.sonatype.org` repository and `mavenLocal()` are not needed). Gradle, AGP 7.2.2, NDK 25.1 and SDK build-tools are still build toolchain downloads, not bundled libraries.
 - Only `arm64-v8a` and `armeabi-v7a` are built (`abiFilters` in `riru/build.gradle`). The x86 branches in `loader/loader.cpp` and `customize.sh` are legacy and are not exercised by the current Gradle build.
 - SDK location comes from `ANDROID_HOME`/`ANDROID_SDK_ROOT` or an untracked `local.properties`.
 
@@ -45,7 +51,7 @@ Versioning is derived from Git, not from a property file:
 
 - `riruApiVersion = 26`, `riruMinApiVersion = 24`, `versionNameMinor = 1`, `versionNamePatch = 7` are in root `build.gradle`.
 - `versionName = v26.1.7.r<commit-count>.<10-char-hash>`, `versionCode = <commit-count>`.
-- Both are computed from `refs/remotes/origin/master`, **not from HEAD**. Root `build.gradle` reads that exact ref with JGit and walks its history. If the ref is missing, Gradle configuration fails; if it is stale, the version does not reflect your working tree. CI explicitly pins it to the v26.1.7 tag commit for reproducibility:
+- Both are computed from `refs/remotes/origin/master`, **not from HEAD**. Root `build.gradle` runs the `git` CLI (`git rev-parse --short=10` and `git rev-list --count`) through `ProcessBuilder` without JGit or other buildscript Maven dependencies. If the ref is missing or `git` fails, Gradle configuration throws an error; if it is stale, the version does not reflect your working tree. CI explicitly pins it to the v26.1.7 tag commit for reproducibility:
 
 ```bash
 git fetch --no-tags origin master:refs/remotes/origin/master
@@ -129,12 +135,41 @@ Verification therefore means:
 1. `./gradlew zipRelease` (or at least `zipDebug`) must configure and build successfully.
 2. For runtime changes, install the resulting zip on a rooted Android 9.0+ device with Magisk (preferably via the `flashRelease` task or Magisk app), reboot, and check:
    - logcat tags `Riru` / `Riru64` for load and hook messages;
-   - the module description in Magisk, which `rirud` updates with loaded modules or a failure reason;
+   - the module description in Magisk, which `rirud` updates with loaded modules or a failure reason (native `rirud` status strings are English-only: with `persist.sys.locale` or `ro.product.locale` set to `zh-CN`/`zh-TW`, rebuild via `./gradlew zipRelease` and confirm the native daemon's `module.prop` description still uses the English `status_*` strings and formats `%zu`/`%s` without placeholder corruption);
    - `/dev/riru*` state files and `rirud` socket behavior when relevant;
    - native `rirud` survives a client disconnect during a socket response (`SIGPIPE` must not terminate it), and enforcing systems select the Java daemon to preserve file-context repair.
 3. Reboot behavior matters: zygote injection runs early in boot, so a bad change can prevent boot. Keep a recovery path handy.
 
 There is no host-side way to exercise the zygote hooks; they require a real device.
+
+### Vendored external dependency verification
+
+Dependency self-containment check (must print nothing):
+
+```sh
+grep -rn -E "dev\.rikka\.(ndk|rikkax)|org\.eclipse\.jgit|prefab true|find_package\((xhook|cxx|proc-maps-parser)|androidx\.annotation" \
+  build.gradle settings.gradle riru/build.gradle rirud/build.gradle \
+  riru/src/main/cpp/CMakeLists.txt external/little-endian
+```
+
+CI build checks (run twice so both `riruhide` and the Lepton native daemon path are exercised):
+
+```sh
+gh workflow run main.yml -R <owner>/Riru -f no_hide=false -f allow_selinux_disabled=false
+gh run watch <run-id-1> -R <owner>/Riru
+gh workflow run main.yml -R <owner>/Riru -f no_hide=true -f allow_selinux_disabled=true
+gh run watch <run-id-2> -R <owner>/Riru
+gh run download <run-id-1> -R <owner>/Riru -n riru-release -D <dir-default>
+gh run download <run-id-2> -R <owner>/Riru -n riru-release -D <dir-lepton>
+(cd <dir-default> && sha256sum -c SHA256SUMS)
+(cd <dir-lepton> && sha256sum -c SHA256SUMS)
+```
+
+Expected and pass criteria:
+
+- Both CI runs succeed; outer and per-file `.sha256sum` hashes match (`sha256sum` for every packaged file with a sibling `.sha256sum`).
+- ZIPs contain `lib/arm64-v8a/libriru.so`, `lib/armeabi-v7a/libriru.so`, `lib/arm64-v8a/libriruloader.so`, `bin/arm64-v8a/rirud`, `rirud.apk`, and `module.prop`; `lib/arm64-v8a/libriruhide.so` is present only when `no_hide=false`. Link `libc++`/`liblog` with `readelf -d` (or `llvm-readelf -d`): native executables/libraries must not require `libc++_shared.so` from Maven Prefab (they statically link the vendored `cxx`).
+- On a rooted device or a Lepton test container (`no_hide=true`, `allow_selinux_disabled=true`): `ro.dalvik.vm.native.bridge` resets to `0`; logcat `Riru64` (and 32-bit `Riru` where present) shows `module loaded: ...` and `replaced com.android.internal.os.Zygote#...` (proving vendored `xhook` PLT hooks work); zygote's `libriru` reads modules over the `rirud` socket (proves native socket and proc/maps handling work). `module.prop` `description=` contains plain ASCII English text (`Riru is working normally. Loaded <n> modules...`) with substituted numbers and no `%zu`/`%s` literals or non-ASCII characters (proves native `rirud` `snprintf` status formatting).
 
 ## CI and release
 
