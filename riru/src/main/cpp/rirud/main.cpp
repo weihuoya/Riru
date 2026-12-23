@@ -44,63 +44,28 @@ constexpr const char *kRiruLoader = "libriruloader.so";
 constexpr const char *kSelinuxZygoteContext = "u:r:zygote:s0";
 constexpr const char *kNativeBridgeProp = "ro.dalvik.vm.native.bridge";
 
-enum class Locale {
-    En,
-    ZhCn,
-    ZhTw,
-};
-
-Locale g_locale = Locale::En;
-
-const char *status_app_process() {
-    switch (g_locale) {
-        case Locale::ZhCn: return "🤔 app_process 已运行";
-        case Locale::ZhTw: return "🤔 app_process 已執行";
-        default: return "🤔 app_process launched";
-    }
+constexpr const char *status_app_process() {
+    return "app_process launched";
 }
 
-const char *status_zygote_dead() {
-    switch (g_locale) {
-        case Locale::ZhCn: return "Zygote 似乎死了，等待重新启动……";
-        case Locale::ZhTw: return "Zygote 似乎死了，等待重新啟動……";
-        default: return "Zygote is probably dead, waiting for restart…";
-    }
+constexpr const char *status_zygote_dead() {
+    return "Zygote is probably dead, waiting for restart...";
 }
 
-const char *status_not_loaded() {
-    switch (g_locale) {
-        case Locale::ZhCn: return "⚠️ Riru 未被加载，原因未知。";
-        case Locale::ZhTw: return "⚠️ Riru 未被載入，原因未知。";
-        default: return "⚠️ Riru is not loaded and the reason in unknown.";
-    }
+constexpr const char *status_not_loaded() {
+    return "Riru is not loaded and the reason is unknown.";
 }
 
-const char *status_bad_prop() {
-    switch (g_locale) {
-        case Locale::ZhCn:
-            return "⚠️ 系统属性错误。请不要使用“优化”模块，因为通过修改属性来优化非常值得怀疑。";
-        case Locale::ZhTw:
-            return "⚠️ 系統屬性錯誤。請不要使用“最佳化”模組，因為透過修改屬性來最佳化非常值得懷疑。";
-        default:
-            return "⚠️ System property is wrong. Please don't use \"optimize\" modules since it's very questionable to optimize by changing properties.";
-    }
+constexpr const char *status_bad_prop() {
+    return "System property is wrong. Please don't use \"optimize\" modules since it's very questionable to optimize by changing properties.";
 }
 
-const char *status_empty() {
-    switch (g_locale) {
-        case Locale::ZhCn: return "无";
-        case Locale::ZhTw: return "無";
-        default: return "none";
-    }
+constexpr const char *status_empty() {
+    return "none";
 }
 
-const char *status_loaded_format() {
-    switch (g_locale) {
-        case Locale::ZhCn: return "😋 Riru 正常工作中。已载入 %zu 个模块 %s。";
-        case Locale::ZhTw: return "😋 Riru 正常工作中。已載入 %zu 個模組 %s。";
-        default: return "😋 Riru is working normally. Loaded %zu modules, %s.";
-    }
+constexpr const char *status_loaded_format() {
+    return "Riru is working normally. Loaded %zu modules, %s.";
 }
 
 pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -333,41 +298,6 @@ bool read_property(const char *key, std::string &value) {
     }
     value.assign(buf, static_cast<size_t>(len));
     return true;
-}
-
-Locale detect_locale() {
-    std::string locale;
-    read_property("persist.sys.locale", locale);
-    if (locale.empty()) {
-        std::string language;
-        std::string country;
-        read_property("persist.sys.language", language);
-        read_property("persist.sys.country", country);
-        if (!language.empty()) {
-            locale = language;
-            if (!country.empty()) locale += "-" + country;
-        }
-    }
-    if (locale.empty()) read_property("ro.product.locale", locale);
-    if (locale.empty()) {
-        std::string language;
-        std::string region;
-        read_property("ro.product.locale.language", language);
-        read_property("ro.product.locale.region", region);
-        locale = (language.empty() ? "en" : language) + "-" + (region.empty() ? "US" : region);
-    }
-    std::string lower = locale;
-    for (auto &c : lower) {
-        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
-    }
-    if (lower.rfind("zh", 0) == 0) {
-        if (lower.find("tw") != std::string::npos || lower.find("hk") != std::string::npos ||
-            lower.find("mo") != std::string::npos || lower.find("hant") != std::string::npos) {
-            return Locale::ZhTw;
-        }
-        return Locale::ZhCn;
-    }
-    return Locale::En;
 }
 
 bool abilist_has(bool is64) {
@@ -1104,7 +1034,6 @@ int main(int argc, char **argv) {
     g_selinux_enabled = detect_selinux_enabled();
     g_has32 = abilist_has(false);
     g_has64 = abilist_has(true);
-    g_locale = detect_locale();
 
     LOGI("Magisk version is %s", argv[1]);
     LOGI("Magisk tmpfs path is %s", g_magisk_path.c_str());
