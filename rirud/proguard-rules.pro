@@ -1,3 +1,6 @@
+-keep class riru.** {
+    *;
+}
 -keep class riru.Daemon {
     public static void main(java.lang.String[]);
 }

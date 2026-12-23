@@ -39,13 +39,14 @@ Runtime code runs as root inside zygote and every process forked from it. A cras
 
 Required toolchain (pinned by the build and CI):
 
-- Gradle 7.5.1 (wrapper), Android Gradle Plugin 7.2.2, JDK 11 for Gradle.
+- Gradle 8.4 (wrapper with pinned `distributionSha256Sum`), Android Gradle Plugin 8.1.2, JDK 17 for running Gradle and `sdkmanager`. Java source/target compatibility remains 11.
 - Android SDK platform 33, build-tools 33.0.0.
-- NDK 25.1.8937393, CMake 3.22.1+.
+- NDK 25.1.8937393, CMake 3.22.1 (exact version pinned in `externalNativeBuild.cmake.version`, not `3.22.1+`).
 - Native code is C++20 (`-std=c++20`). Gradle passes `ANDROID_STL=none`; the project links the vendored static `cxx` target built from `external/cxx` (still compiled with C++17 flags internally per upstream recipe) instead of the NDK STL.
-- The project has **no external Maven library dependencies** and no AGP Prefab packages: `riru` and `rirud` depend only on `project(':little-endian')` and `compileOnly project(':stub')`. `settings.gradle` keeps `google()` and `mavenCentral()` for Android Gradle Plugin resolution only (the `s01.oss.sonatype.org` repository and `mavenLocal()` are not needed). Gradle, AGP 7.2.2, NDK 25.1 and SDK build-tools are still build toolchain downloads, not bundled libraries.
+- The project has **no external Maven library dependencies** and no AGP Prefab packages: `riru` and `rirud` depend only on `project(':little-endian')` and `compileOnly project(':stub')`. `settings.gradle` keeps `google()` and `mavenCentral()` for Android Gradle Plugin resolution only (the `s01.oss.sonatype.org` repository and `mavenLocal()` are not needed). Gradle, AGP 8.1.2, NDK 25.1 and SDK build-tools are still build toolchain downloads, not bundled libraries.
 - Only `arm64-v8a` and `armeabi-v7a` are built (`abiFilters` in `riru/build.gradle`). The x86 branches in `loader/loader.cpp` and `customize.sh` are legacy and are not exercised by the current Gradle build.
 - SDK location comes from `ANDROID_HOME`/`ANDROID_SDK_ROOT` or an untracked `local.properties`.
+- AGP 8 conventions: `riru` and `rirud` declare `namespace` and `applicationId` explicitly (`riru.core` and `riru.rirud`) and omit `package` from `AndroidManifest.xml`. Archive tasks use `archiveFileName`/`destinationDirectory` (Gradle 8 removed `archiveName`/`destinationDir`). Native packaging locates stripped `.so` files and the native `rirud` executable under `build/intermediates` by relative-path matching (AGP 8 puts native objects in `intermediates/cxx/<Variant>/<hash>/obj/...`, older AGP in `intermediates/cmake/<variant>/obj/...`) and rewrites them to `lib/<abi>/*.so` and `bin/<abi>/rirud`. `rirud` sets `buildFeatures.buildConfig = true` explicitly and keeps `riru.**` via ProGuard rules to stay safe under AGP 8's default R8 full mode.
 
 Versioning is derived from Git, not from a property file:
 
@@ -169,7 +170,8 @@ Expected and pass criteria:
 
 - Both CI runs succeed; every per-file `.sha256sum` inside each ZIP matches its sibling file (verify with a hash check loop after unzipping), and `unzip -t` reports no errors.
 - `gh release view latest` reports tag `latest` with **exactly one asset** (the release `.zip` from the standard `no_hide=false`, `allow_selinux_disabled=false` build and **no** `SHA256SUMS` asset); `git ls-remote --tags origin` lists no version tags other than `latest`. Downloading that release zip via `gh release download` succeeds and its inner `.sha256sum` files all match. Lab (`allow_selinux_disabled=true`) runs do not alter or overwrite release `latest` assets.
-- ZIPs contain `lib/arm64-v8a/libriru.so`, `lib/armeabi-v7a/libriru.so`, `lib/arm64-v8a/libriruloader.so`, `bin/arm64-v8a/rirud`, `rirud.apk`, and `module.prop`; `lib/arm64-v8a/libriruhide.so` is present only when `no_hide=false`. Link `libc++`/`liblog` with `readelf -d` (or `llvm-readelf -d`): native executables/libraries must not require `libc++_shared.so` from Maven Prefab (they statically link the vendored `cxx`).
+- `./gradlew --version` reports `Gradle 8.4` with Launcher JVM 17. In the build log, CMake resolves to the SDK-installed `3.22.1` (not a newer runner-preinstalled CMake).
+- ZIPs contain `lib/arm64-v8a/libriru.so`, `lib/armeabi-v7a/libriru.so`, `lib/arm64-v8a/libriruloader.so`, `bin/arm64-v8a/rirud`, `bin/armeabi-v7a/rirud`, `rirud.apk`, and `module.prop` (also check both ABIs have `libriru.so` and `libriruloader.so` under `lib/<abi>/` and non-empty native `bin/<abi>/rirud`); `unzip -p rirud.apk classes.dex | strings` (or DEX string check) contains `riru/Daemon` and `riru/Installer` (R8 output not stripped); `lib/arm64-v8a/libriruhide.so` is present only when `no_hide=false`. Link `libc++`/`liblog` with `readelf -d` (or `llvm-readelf -d`): native executables/libraries must not require `libc++_shared.so` from Maven Prefab (they statically link the vendored `cxx`).
 - Host-side `LittleEndian` unit check (JDK 17): compile the two Java files in `external/little-endian/src/main/java/rikka/io/` together with a small `main` test that round-trips `writeLong`/`readLong` for `0L`, `0x0102030405060708L`, `-1L`, `Long.MIN_VALUE`, `Long.MAX_VALUE`, `0x80000000FFFFFFFFL`, round-trips `writeDouble`/`readDouble` for `0.0`, `-0.0`, `1.25`, `-123.456`, `Double.MAX_VALUE`, `Double.MIN_VALUE` (compare with `Double.doubleToRawLongBits`), checks little-endian byte order of `writeInt`, and verifies `close()` closes the wrapped `InputStream`. Pass criteria: process exits 0 with no `AssertionError`. Upstream 1.0.2 fails the `readLong` assertions; the vendored fixed source passes.
 - On a rooted device or a Lepton test container (`no_hide=true`, `allow_selinux_disabled=true`): `ro.dalvik.vm.native.bridge` resets to `0`; logcat `Riru64` (and 32-bit `Riru` where present) shows `module loaded: ...` and `replaced com.android.internal.os.Zygote#...` (proving vendored `xhook` PLT hooks work); zygote's `libriru` reads modules over the `rirud` socket (proves native socket and proc/maps handling work). `module.prop` `description=` contains plain ASCII English text (`Riru is working normally. Loaded <n> modules...`) with substituted numbers and no `%zu`/`%s` literals or non-ASCII characters (proves native `rirud` `snprintf` status formatting).
 
@@ -178,7 +180,7 @@ Expected and pass criteria:
 `.github/workflows/main.yml` runs only through manual dispatch (permissions `contents: write`). It:
 
 - checks out with full history and pins `refs/remotes/origin/master` directly to commit SHA `ab3086ec9fdadc5d6eab86998f557f87de204280` (the `v26.1.7` base commit; independent of remote tags);
-- installs JDK 17 for `sdkmanager`, then JDK 11 for Gradle;
+- installs JDK 17 and uses it for both `sdkmanager` and Gradle;
 - installs platform 33, build-tools 33.0.0, NDK 25.1.8937393 and CMake 3.22.1;
 - optionally configures APK signing from `KEY_STORE`, `KEY_STORE_PASSWORD`, `ALIAS`, `KEY_PASSWORD` secrets, writing `androidStoreFile`/`androidStorePassword`/`androidKeyAlias`/`androidKeyPassword` into `gradle.properties`;
 - runs `./gradlew --no-daemon --no-build-cache zipRelease`;

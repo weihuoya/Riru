@@ -1,5 +1,6 @@
 import org.apache.tools.ant.filters.FixCrLfFilter
 import org.apache.tools.ant.filters.ReplaceTokens
+import org.gradle.api.file.RelativePath
 
 import java.security.MessageDigest
 
@@ -27,11 +28,13 @@ def moduleProps = [
 ]
 
 android {
-    compileSdkVersion rootProject.ext.targetSdkVersion
+    namespace 'riru.core'
+    compileSdk rootProject.ext.targetSdkVersion
     buildToolsVersion rootProject.ext.buildToolsVersion
     defaultConfig {
-        minSdkVersion rootProject.ext.minSdkVersion
-        targetSdkVersion rootProject.ext.targetSdkVersion
+        applicationId 'riru.core'
+        minSdk rootProject.ext.minSdkVersion
+        targetSdk rootProject.ext.targetSdkVersion
         ndkVersion '25.1.8937393'
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a'
@@ -63,7 +66,7 @@ android {
     externalNativeBuild {
         cmake {
             path "src/main/cpp/CMakeLists.txt"
-            version "3.22.1+"
+            version "3.22.1"
         }
     }
     dependenciesInfo.includeInApk false
@@ -94,6 +97,7 @@ afterEvaluate {
         task("prepareMagiskFiles${variantCapped}", type: Sync) {
             dependsOn(":rirud:assemble$variantCapped")
             dependsOn("assemble$variantCapped")
+            dependsOn("strip${variantCapped}DebugSymbols")
 
             def templatePath = "$rootDir/template/magisk_module"
 
@@ -118,13 +122,38 @@ afterEvaluate {
                 filter(FixCrLfFilter.class,
                         eol: FixCrLfFilter.CrLf.newInstance("lf"))
             }
-            from("$buildDir/intermediates/stripped_native_libs/$variantLowered/out/lib") {
+            from("$buildDir/intermediates/stripped_native_libs") {
+                include "**/out/lib/**/*.so"
                 into 'lib'
                 if (riruNoHide) exclude '**/libriruhide.so'
+                eachFile { f ->
+                    def segs = f.relativePath.segments
+                    def libIdx = segs.toList().lastIndexOf('lib')
+                    if (segs.length < 5 || !segs[0].equalsIgnoreCase(variantLowered) ||
+                            libIdx != segs.length - 3) {
+                        f.exclude()
+                        return
+                    }
+                    f.relativePath = new RelativePath(true, "${segs[libIdx + 1]}/${segs[libIdx + 2]}")
+                }
             }
-            from("$buildDir/intermediates/cmake/$variantLowered/obj") {
-                include '**/rirud'
+            from("$buildDir/intermediates") {
+                include "**/obj/**/rirud"
                 into 'bin'
+                eachFile { f ->
+                    def segs = f.relativePath.segments
+                    def objIdx = segs.toList().lastIndexOf('obj')
+                    if (objIdx < 1 || objIdx + 2 != segs.length - 1) {
+                        f.exclude()
+                        return
+                    }
+                    def dirSegs = segs[0..<objIdx]
+                    if (!dirSegs.any { it.equalsIgnoreCase(variantLowered) || it.equalsIgnoreCase(variantCapped) }) {
+                        f.exclude()
+                        return
+                    }
+                    f.relativePath = new RelativePath(true, "${segs[objIdx + 1]}/rirud")
+                }
             }
             from(project(":rirud").buildDir.absolutePath + "/outputs/apk/$variantLowered/rirud.apk") {
                 include 'rirud.apk'
@@ -146,8 +175,8 @@ afterEvaluate {
         task("zip${variantCapped}", type: Zip) {
             dependsOn("prepareMagiskFiles${variantCapped}")
             from magiskDir
-            archiveName zipName
-            destinationDir outDir
+            archiveFileName.set(zipName)
+            destinationDirectory.set(outDir)
             preserveFileTimestamps = false
             reproducibleFileOrder = true
         }

@@ -42,7 +42,7 @@ ext {
 }
 
 task clean(type: Delete) {
-    delete rootProject.buildDir, outDir
+    delete rootProject.layout.buildDirectory, outDir
 }
 
 def aarVersion = "${riruApiVersion}.0.0"
@@ -55,8 +55,8 @@ task generateLibraryAar(type: Zip) {
     }
 
     from 'template/aar/riru.aar'
-    archiveName "riru-${aarVersion}.aar"
-    destinationDir file(aarDir)
+    archiveFileName.set("riru-${aarVersion}.aar")
+    destinationDirectory.set(file(aarDir))
 }
 
 task signLibraryAar(type: Exec) {
@@ -92,8 +92,8 @@ task signLibraryPom(type: Exec) {
 
 task generateLibrarySourceJar(type: Zip) {
     from 'template/aar/riru-sources.jar'
-    archiveName "riru-${aarVersion}-sources.jar"
-    destinationDir file(aarDir)
+    archiveFileName.set("riru-${aarVersion}-sources.jar")
+    destinationDirectory.set(file(aarDir))
 }
 
 task signLibrarySourceJar(type: Exec) {
@@ -109,8 +109,8 @@ task signLibrarySourceJar(type: Exec) {
 
 task generateLibraryJavaDocJar(type: Zip) {
     from 'template/aar/riru-javadoc.jar'
-    archiveName "riru-${aarVersion}-javadoc.jar"
-    destinationDir file(aarDir)
+    archiveFileName.set("riru-${aarVersion}-javadoc.jar")
+    destinationDirectory.set(file(aarDir))
 }
 
 task signLibraryJavaDocJar(type: Exec) {
