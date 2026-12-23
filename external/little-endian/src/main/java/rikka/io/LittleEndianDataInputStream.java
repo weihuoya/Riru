@@ -93,8 +93,10 @@ public class LittleEndianDataInputStream extends InputStream implements DataInpu
     @Override
     public long readLong() throws IOException {
         readFully(buffer, 0, 8);
-        return buffer[7] << 24 | (buffer[6] & 0xFF) << 16 | (buffer[5] & 0xFF) << 8 | (buffer[4] & 0xFF)
-                | buffer[3] << 24 | (buffer[2] & 0xFF) << 16 | (buffer[1] & 0xFF) << 8 | (buffer[0] & 0xFF);
+        return ((long) buffer[7] & 0xFFL) << 56 | ((long) buffer[6] & 0xFFL) << 48
+                | ((long) buffer[5] & 0xFFL) << 40 | ((long) buffer[4] & 0xFFL) << 32
+                | ((long) buffer[3] & 0xFFL) << 24 | (buffer[2] & 0xFFL) << 16
+                | (buffer[1] & 0xFFL) << 8 | (buffer[0] & 0xFFL);
     }
 
     @Override
