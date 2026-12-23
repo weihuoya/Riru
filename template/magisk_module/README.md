@@ -230,7 +230,7 @@ Since v24 starts to load so files directly from the Magisk path (`/sbin` or `/de
 
 ### v22.4 (46) (2020-11-26)
 
-Magisk's `sepolicy.rule` does not work on some devices and no one report to Magisk 😒. Versions from 22.1 to 22.4 attempt to workaround it.
+Magisk's `sepolicy.rule` does not work on some devices and no one reported it to Magisk. Versions from 22.1 to 22.4 attempt to workaround it.
 
 - Add a socket runs under `u:r:zygote:s0 context` to handle all file operations from zygote (Riru)
 - For Magisk < v21.1, reboot twice is no longer required
