@@ -32,7 +32,7 @@ public class LittleEndianDataInputStream extends InputStream implements DataInpu
         while (n < len) {
             int count = in.read(b, off + n, len - n);
             if (count < 0)
-                throw new EOFException("reached end after reading " + n + " bytes; excepted " + len + " bytes");
+                throw new EOFException("reached end after reading " + n + " bytes; expected " + len + " bytes");
             n += count;
         }
     }

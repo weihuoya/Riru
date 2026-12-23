@@ -86,8 +86,8 @@ RB_GENERATE_STATIC(xh_core_map_info_tree, xh_core_map_info, link, xh_core_map_in
 //for xh_elf_init(), xh_elf_hook(), xh_elf_check_elfheader()
 static int              xh_core_sigsegv_enable = 1; //enable by default
 static struct sigaction xh_core_sigsegv_act_old;
-static volatile int     xh_core_sigsegv_flag = 0;
-static sigjmp_buf       xh_core_sigsegv_env;
+static __thread volatile int xh_core_sigsegv_flag = 0;
+static __thread sigjmp_buf   xh_core_sigsegv_env;
 static void xh_core_sigsegv_handler(int sig)
 {
     (void)sig;
@@ -103,8 +103,10 @@ static int xh_core_add_sigsegv_handler()
 
     if(!xh_core_sigsegv_enable) return 0;
     
+    memset(&act, 0, sizeof(act));
     if(0 != sigemptyset(&act.sa_mask)) return (0 == errno ? XH_ERRNO_UNKNOWN : errno);
     act.sa_handler = xh_core_sigsegv_handler;
+    act.sa_flags = 0;
     
     if(0 != sigaction(SIGSEGV, &act, &xh_core_sigsegv_act_old))
         return (0 == errno ? XH_ERRNO_UNKNOWN : errno);
@@ -150,15 +152,21 @@ int xh_core_register(const char *pathname_regex_str, const char *symbol,
 
     if(0 != regcomp(&regex, pathname_regex_str, REG_NOSUB)) return XH_ERRNO_INVAL;
 
-    if(NULL == (hi = malloc(sizeof(xh_core_hook_info_t)))) return XH_ERRNO_NOMEM;
+    if(NULL == (hi = malloc(sizeof(xh_core_hook_info_t))))
+    {
+        regfree(&regex);
+        return XH_ERRNO_NOMEM;
+    }
     if(NULL == (hi->symbol = strdup(symbol)))
     {
+        regfree(&regex);
         free(hi);
         return XH_ERRNO_NOMEM;
     }
 #if XH_CORE_DEBUG
     if(NULL == (hi->pathname_regex_str = strdup(pathname_regex_str)))
     {
+        regfree(&regex);
         free(hi->symbol);
         free(hi);
         return XH_ERRNO_NOMEM;
@@ -190,11 +198,16 @@ int xh_core_ignore(const char *pathname_regex_str, const char *symbol)
 
     if(0 != regcomp(&regex, pathname_regex_str, REG_NOSUB)) return XH_ERRNO_INVAL;
 
-    if(NULL == (ii = malloc(sizeof(xh_core_ignore_info_t)))) return XH_ERRNO_NOMEM;
+    if(NULL == (ii = malloc(sizeof(xh_core_ignore_info_t))))
+    {
+        regfree(&regex);
+        return XH_ERRNO_NOMEM;
+    }
     if(NULL != symbol)
     {
         if(NULL == (ii->symbol = strdup(symbol)))
         {
+            regfree(&regex);
             free(ii);
             return XH_ERRNO_NOMEM;
         }
@@ -206,6 +219,7 @@ int xh_core_ignore(const char *pathname_regex_str, const char *symbol)
 #if XH_CORE_DEBUG
     if(NULL == (ii->pathname_regex_str = strdup(pathname_regex_str)))
     {
+        regfree(&regex);
         free(ii->symbol);
         free(ii);
         return XH_ERRNO_NOMEM;
@@ -308,7 +322,7 @@ static void xh_core_refresh_impl()
     uintptr_t                base_addr;
     char                     perm[5];
     unsigned long            offset;
-    int                      pathname_pos;
+    int                      pathname_pos = -1;
     char                    *pathname;
     size_t                   pathname_len;
     xh_core_map_info_t      *mi, *mi_tmp;
@@ -326,7 +340,7 @@ static void xh_core_refresh_impl()
 
     while(fgets(line, sizeof(line), fp))
     {
-        if(sscanf(line, "%"PRIxPTR"-%*lx %4s %lx %*x:%*x %*d%n", &base_addr, perm, &offset, &pathname_pos) != 3) continue;
+        if(sscanf(line, "%"PRIxPTR"-%*lx %4s %lx %*x:%*x %*s%n", &base_addr, perm, &offset, &pathname_pos) != 3) continue;
 
         //check permission
         if(perm[0] != 'r') continue;
@@ -340,7 +354,8 @@ static void xh_core_refresh_impl()
         if(0 != offset) continue;
 
         //get pathname
-        while(isspace(line[pathname_pos]) && pathname_pos < (int)(sizeof(line) - 1))
+        if(pathname_pos < 0 || pathname_pos >= (int)sizeof(line)) continue;
+        while(pathname_pos < (int)(sizeof(line) - 1) && isspace((unsigned char)line[pathname_pos]))
             pathname_pos += 1;
         if(pathname_pos >= (int)(sizeof(line) - 1)) continue;
         pathname = line + pathname_pos;
@@ -501,8 +516,6 @@ static void xh_core_init_once()
 
     if(xh_core_inited) goto end;
 
-    xh_core_inited = 1;
-    
     //dump debug info
     XH_LOG_INFO("%s\n", xh_version_str_full());
 #if XH_CORE_DEBUG
@@ -520,6 +533,7 @@ static void xh_core_init_once()
     if(0 != xh_core_add_sigsegv_handler()) goto end;
 
     //OK
+    xh_core_inited = 1;
     xh_core_init_ok = 1;
 
  end:

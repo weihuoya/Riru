@@ -61,6 +61,9 @@ target_include_directories(cxx
         PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/cxx/include/abi)
 target_compile_options(cxx PRIVATE
         -std=c++17
+        -fno-exceptions
+        -fno-rtti
+        -fno-threadsafe-statics
         -fvisibility-global-new-delete-hidden
         -fvisibility=hidden
         -fvisibility-inlines-hidden

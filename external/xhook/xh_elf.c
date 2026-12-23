@@ -538,9 +538,14 @@ static int xh_elf_check(xh_elf_t *self)
         XH_LOG_ERROR("chain == NULL\n");
         return 1;
     }
-    if(1 == self->is_use_gnu_hash && NULL == self->bloom)
+    if(0 == self->bucket_cnt)
     {
-        XH_LOG_ERROR("bloom == NULL\n");
+        XH_LOG_ERROR("bucket_cnt == 0\n");
+        return 1;
+    }
+    if(1 == self->is_use_gnu_hash && (NULL == self->bloom || 0 == self->bloom_sz))
+    {
+        XH_LOG_ERROR("bloom == NULL or bloom_sz == 0\n");
         return 1;
     }
 

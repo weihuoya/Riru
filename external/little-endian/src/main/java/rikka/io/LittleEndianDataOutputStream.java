@@ -60,7 +60,7 @@ public class LittleEndianDataOutputStream extends OutputStream implements DataOu
         buffer[5] = (byte) (0xFF & (v >> 40));
         buffer[6] = (byte) (0xFF & (v >> 48));
         buffer[7] = (byte) (0xFF & (v >> 56));
-        write(buffer, 0, 8);
+        out.write(buffer, 0, 8);
     }
 
     @Override
@@ -75,7 +75,11 @@ public class LittleEndianDataOutputStream extends OutputStream implements DataOu
 
     @Override
     public void writeBytes(String s) throws IOException {
-        out.write(s.getBytes());
+        byte[] bytes = new byte[s.length()];
+        for (int i = 0; i < s.length(); i++) {
+            bytes[i] = (byte) (s.charAt(i) & 0xFF);
+        }
+        out.write(bytes, 0, bytes.length);
     }
 
     @Override

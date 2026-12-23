@@ -48,7 +48,7 @@ typedef struct procmaps_struct{
 
 	long offset;	//< offset
 	char dev[12];	//< dev major:minor
-	int inode;		//< inode of the file that backs the area
+	unsigned long inode;		//< inode of the file that backs the area
 
 	char pathname[PATH_MAX];		//< the path of the file that backs the area
 	//chained list

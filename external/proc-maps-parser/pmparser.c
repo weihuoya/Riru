@@ -13,111 +13,145 @@ implied warranty.
 
 #include "pmparser.h"
 
-/**
- * gobal variables
- */
-//procmaps_struct* g_last_head=NULL;
-//procmaps_struct* g_current=NULL;
+#include <stdint.h>
 
 #include "android/log.h"
 
-#define printf(...) __android_log_print(ANDROID_LOG_DEBUG, "TAG", __VA_ARGS__);
+#define printf(...) __android_log_print(ANDROID_LOG_DEBUG, "TAG", __VA_ARGS__)
+
+#define PMPARSER_ADDR_BUF_SIZE 20
+#define PMPARSER_OFFSET_BUF_SIZE 20
+#define PMPARSER_INODE_BUF_SIZE 30
+
+static void pmparser_skip_spaces(const char *buf, size_t len, size_t *pos)
+{
+	while (*pos < len && (buf[*pos] == ' ' || buf[*pos] == '\t')) {
+		(*pos)++;
+	}
+}
+
+static void pmparser_copy_field(const char *buf, size_t len, size_t *pos,
+		char *out, size_t out_size, int stop_at_dash)
+{
+	size_t out_len = 0;
+
+	while (*pos < len && buf[*pos] != '\0' &&
+			buf[*pos] != ' ' && buf[*pos] != '\t' && buf[*pos] != '\n' &&
+			(!stop_at_dash || buf[*pos] != '-')) {
+		if (out_len + 1 < out_size) {
+			out[out_len++] = buf[*pos];
+		}
+		(*pos)++;
+	}
+	out[out_len] = '\0';
+}
+
+static void pmparser_free_list(procmaps_struct *head)
+{
+	while (head != NULL) {
+		procmaps_struct *next = head->next;
+		free(head);
+		head = next;
+	}
+}
 
 procmaps_iterator* pmparser_parse(int pid){
-	procmaps_iterator* maps_it = malloc(sizeof(procmaps_iterator));
 	char maps_path[500];
 	if(pid>=0 ){
-		sprintf(maps_path,"/proc/%d/maps",pid);
+		snprintf(maps_path, sizeof(maps_path), "/proc/%d/maps", pid);
 	}else{
-		sprintf(maps_path,"/proc/self/maps");
+		snprintf(maps_path, sizeof(maps_path), "/proc/self/maps");
 	}
 	FILE* file=fopen(maps_path,"r");
 	if(!file){
 		fprintf(stderr,"pmparser : cannot open the memory maps, %s\n",strerror(errno));
 		return NULL;
 	}
-	int ind=0;char buf[PROCMAPS_LINE_MAX_LENGTH];
+
 	procmaps_struct* list_maps=NULL;
-	procmaps_struct* tmp;
-	procmaps_struct* current_node=list_maps;
-	char addr1[20],addr2[20], offset[20], inode[30];
-	while( !feof(file) ){
-		fgets(buf,PROCMAPS_LINE_MAX_LENGTH,file);
-		//allocate a node
-		tmp=(procmaps_struct*)malloc(sizeof(procmaps_struct));
-		//fill the node
+	procmaps_struct* tail=NULL;
+	char buf[PROCMAPS_LINE_MAX_LENGTH];
+	char addr1[PMPARSER_ADDR_BUF_SIZE],addr2[PMPARSER_ADDR_BUF_SIZE],
+		 offset[PMPARSER_OFFSET_BUF_SIZE],inode[PMPARSER_INODE_BUF_SIZE];
+
+	while (fgets(buf, sizeof(buf), file) != NULL) {
+		if (strchr(buf, '\n') == NULL && !feof(file)) {
+			int c;
+			while ((c = fgetc(file)) != '\n' && c != EOF) {
+			}
+			continue;
+		}
+
+		procmaps_struct* tmp=(procmaps_struct*)malloc(sizeof(procmaps_struct));
+		if (tmp == NULL) {
+			fclose(file);
+			pmparser_free_list(list_maps);
+			return NULL;
+		}
+		memset(tmp, 0, sizeof(*tmp));
+
 		_pmparser_split_line(buf,addr1,addr2,tmp->perm,offset, tmp->dev,inode,tmp->pathname);
-		//printf("#%s",buf);
-		//printf("%s-%s %s %s %s %s\t%s\n",addr1,addr2,perm,offset,dev,inode,pathname);
-		//addr_start & addr_end
-		sscanf(addr1,"%lx",(long unsigned *)&tmp->addr_start );
-		sscanf(addr2,"%lx",(long unsigned *)&tmp->addr_end );
-		//size
-		tmp->length=(unsigned long)(tmp->addr_end-tmp->addr_start);
-		//perm
+
+		unsigned long addr_start = 0, addr_end = 0, offset_val = 0;
+		if (sscanf(addr1, "%lx", &addr_start) != 1 ||
+			sscanf(addr2, "%lx", &addr_end) != 1 ||
+			sscanf(offset, "%lx", &offset_val) != 1) {
+			free(tmp);
+			continue;
+		}
+		tmp->addr_start = (void *)(uintptr_t) addr_start;
+		tmp->addr_end = (void *)(uintptr_t) addr_end;
+		tmp->length = addr_end >= addr_start ? (unsigned long)(addr_end - addr_start) : 0;
+
 		tmp->is_r=(tmp->perm[0]=='r');
 		tmp->is_w=(tmp->perm[1]=='w');
 		tmp->is_x=(tmp->perm[2]=='x');
 		tmp->is_p=(tmp->perm[3]=='p');
 
-		//offset
-		sscanf(offset,"%lx",&tmp->offset );
-		//inode
-		tmp->inode=atoi(inode);
-		tmp->next=NULL;
-		//attach the node
-		if(ind==0){
-			list_maps=tmp;
-			list_maps->next=NULL;
-			current_node=list_maps;
+		tmp->offset = (long) offset_val;
+		if (sscanf(inode, "%lu", &tmp->inode) != 1) {
+			tmp->inode = 0;
 		}
-		current_node->next=tmp;
-		current_node=tmp;
-		ind++;
-		//printf("%s",buf);
+
+		tmp->next = NULL;
+		if (list_maps == NULL) {
+			list_maps = tmp;
+		} else {
+			tail->next = tmp;
+		}
+		tail = tmp;
 	}
 
 	//close file
 	fclose(file);
 
-
-	//g_last_head=list_maps;
+	procmaps_iterator* maps_it = (procmaps_iterator*)calloc(1, sizeof(procmaps_iterator));
+	if (maps_it == NULL) {
+		pmparser_free_list(list_maps);
+		return NULL;
+	}
 	maps_it->head = list_maps;
-	maps_it->current =  list_maps;
+	maps_it->current = list_maps;
 	return maps_it;
 }
 
 
 procmaps_struct* pmparser_next(procmaps_iterator* p_procmaps_it){
-	if(p_procmaps_it->current == NULL)
+	if(p_procmaps_it == NULL || p_procmaps_it->current == NULL)
 		return NULL;
 	procmaps_struct* p_current = p_procmaps_it->current;
 	p_procmaps_it->current = p_procmaps_it->current->next;
 	return p_current;
-	/*
-	if(g_current==NULL){
-		g_current=g_last_head;
-	}else
-		g_current=g_current->next;
-
-	return g_current;
-	*/
 }
 
 
 
 void pmparser_free(procmaps_iterator* p_procmaps_it){
-	procmaps_struct* maps_list = p_procmaps_it->head;
-	if(maps_list==NULL) return ;
-	procmaps_struct* act=maps_list;
-	procmaps_struct* nxt=act->next;
-	while(act!=NULL){
-		free(act);
-		act=nxt;
-		if(nxt!=NULL)
-			nxt=nxt->next;
-	}
-
+	if (p_procmaps_it == NULL) return;
+	pmparser_free_list(p_procmaps_it->head);
+	p_procmaps_it->head = NULL;
+	p_procmaps_it->current = NULL;
+	free(p_procmaps_it);
 }
 
 
@@ -125,71 +159,30 @@ void _pmparser_split_line(
 		char*buf,char*addr1,char*addr2,
 		char*perm,char* offset,char* device,char*inode,
 		char* pathname){
-	//
-	int orig=0;
-	int i=0;
-	//addr1
-	while(buf[i]!='-'){
-		addr1[i-orig]=buf[i];
-		i++;
-	}
-	addr1[i]='\0';
-	i++;
-	//addr2
-	orig=i;
-	while(buf[i]!='\t' && buf[i]!=' '){
-		addr2[i-orig]=buf[i];
-		i++;
-	}
-	addr2[i-orig]='\0';
+	size_t i = 0;
+	const size_t len = strlen(buf);
 
-	//perm
-	while(buf[i]=='\t' || buf[i]==' ')
-		i++;
-	orig=i;
-	while(buf[i]!='\t' && buf[i]!=' '){
-		perm[i-orig]=buf[i];
+	pmparser_skip_spaces(buf, len, &i);
+	pmparser_copy_field(buf, len, &i, addr1, PMPARSER_ADDR_BUF_SIZE, 1);
+	if (i < len && buf[i] == '-') {
 		i++;
 	}
-	perm[i-orig]='\0';
-	//offset
-	while(buf[i]=='\t' || buf[i]==' ')
-		i++;
-	orig=i;
-	while(buf[i]!='\t' && buf[i]!=' '){
-		offset[i-orig]=buf[i];
-		i++;
-	}
-	offset[i-orig]='\0';
-	//dev
-	while(buf[i]=='\t' || buf[i]==' ')
-		i++;
-	orig=i;
-	while(buf[i]!='\t' && buf[i]!=' '){
-		device[i-orig]=buf[i];
-		i++;
-	}
-	device[i-orig]='\0';
-	//inode
-	while(buf[i]=='\t' || buf[i]==' ')
-		i++;
-	orig=i;
-	while(buf[i]!='\t' && buf[i]!=' '){
-		inode[i-orig]=buf[i];
-		i++;
-	}
-	inode[i-orig]='\0';
-	//pathname
-	pathname[0]='\0';
-	while(buf[i]=='\t' || buf[i]==' ')
-		i++;
-	orig=i;
-	while(buf[i]!='\t' && buf[i]!=' ' && buf[i]!='\n'){
-		pathname[i-orig]=buf[i];
-		i++;
-	}
-	pathname[i-orig]='\0';
+	pmparser_copy_field(buf, len, &i, addr2, PMPARSER_ADDR_BUF_SIZE, 0);
 
+	pmparser_skip_spaces(buf, len, &i);
+	pmparser_copy_field(buf, len, &i, perm, 5, 0);
+
+	pmparser_skip_spaces(buf, len, &i);
+	pmparser_copy_field(buf, len, &i, offset, PMPARSER_OFFSET_BUF_SIZE, 0);
+
+	pmparser_skip_spaces(buf, len, &i);
+	pmparser_copy_field(buf, len, &i, device, 12, 0);
+
+	pmparser_skip_spaces(buf, len, &i);
+	pmparser_copy_field(buf, len, &i, inode, PMPARSER_INODE_BUF_SIZE, 0);
+
+	pmparser_skip_spaces(buf, len, &i);
+	pmparser_copy_field(buf, len, &i, pathname, PATH_MAX, 0);
 }
 
 void pmparser_print(procmaps_struct* map, int order){
@@ -202,10 +195,10 @@ void pmparser_print(procmaps_struct* map, int order){
 		if(order==id || order==-1){
 			printf("Backed by:\t%s\n",strlen(tmp->pathname)==0?"[anonym*]":tmp->pathname);
 			printf("Range:\t\t%p-%p\n",tmp->addr_start,tmp->addr_end);
-			printf("Length:\t\t%ld\n",tmp->length);
+			printf("Length:\t\t%lu\n",tmp->length);
 			printf("Offset:\t\t%ld\n",tmp->offset);
 			printf("Permissions:\t%s\n",tmp->perm);
-			printf("Inode:\t\t%d\n",tmp->inode);
+			printf("Inode:\t\t%lu\n",tmp->inode);
 			printf("Device:\t\t%s\n",tmp->dev);
 		}
 		if(order!=-1 && id>order)
