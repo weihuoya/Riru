@@ -29,6 +29,7 @@ import java.io.InputStreamReader;
 import java.io.InterruptedIOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -252,7 +253,6 @@ public class DaemonUtils {
 
     public static synchronized void writeStatus(int id, Object... args) {
         File prop = new File("module.prop");
-        File tmp = new File("module.prop.tmp");
         lastStatusId = id;
         lastStatusArgs = args;
         try (BufferedReader br = new BufferedReader(new FileReader(prop))) {
@@ -264,11 +264,8 @@ public class DaemonUtils {
                 line = br.readLine();
             }
             String content = sb.toString();
-            try (DataOutputStream os = new DataOutputStream(new FileOutputStream(tmp, false))) {
-                os.write(content.getBytes());
-            }
-            if (!tmp.renameTo(prop)) {
-                throw new IOException("failed to replace module.prop");
+            try (DataOutputStream os = new DataOutputStream(new FileOutputStream(prop, false))) {
+                os.write(content.getBytes(StandardCharsets.UTF_8));
             }
         } catch (Throwable e) {
             Log.e(TAG, "fail to write status", e);

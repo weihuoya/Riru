@@ -64,11 +64,8 @@ constexpr const char *status_empty() {
     return "none";
 }
 
-constexpr const char *status_loaded_format() {
-    return "Riru is working normally. Loaded %zu modules, %s.";
-}
-
 pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
+pthread_mutex_t g_prop_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 std::string g_magisk_path;
 std::string g_original_bridge = "0";
@@ -271,7 +268,7 @@ void set_socket_create_context() {
         return;
     }
     const char context[] = "u:r:zygote:s0";
-    auto n = write(fd, context, sizeof(context));
+    auto n = write(fd, context, sizeof(context) - 1);
     close(fd);
     if (n < 0) {
         LOGW("Failed to set socket context: %s", strerror(errno));
@@ -396,9 +393,12 @@ void delete_dev_folder() {
 }
 
 void write_module_prop_status(const std::string &status) {
+    pthread_mutex_lock(&g_prop_mutex);
     std::string content;
-    if (!read_small_file("module.prop", content)) return;
-    if (content.empty()) return;
+    if (!read_small_file("module.prop", content) || content.empty()) {
+        pthread_mutex_unlock(&g_prop_mutex);
+        return;
+    }
 
     std::string output;
     output.reserve(content.size() + status.size() + 32);
@@ -432,15 +432,10 @@ void write_module_prop_status(const std::string &status) {
         }
     }
 
-    const std::string tmp = "module.prop.tmp";
-    if (!write_file(tmp, output)) {
+    if (!write_file("module.prop", output)) {
         LOGW("fail to write status: %s", strerror(errno));
-        return;
     }
-    if (rename(tmp.c_str(), "module.prop") != 0) {
-        LOGE("failed to replace module.prop: %s", strerror(errno));
-        unlink(tmp.c_str());
-    }
+    pthread_mutex_unlock(&g_prop_mutex);
 }
 
 void write_status_loaded() {
@@ -456,9 +451,8 @@ void write_status_loaded() {
         pthread_mutex_unlock(&g_lock);
     }
     if (modules.empty()) modules = status_empty();
-    char status[512];
-    snprintf(status, sizeof(status), status_loaded_format(), count, modules.c_str());
-    write_module_prop_status(status);
+    write_module_prop_status("Riru is working normally. Loaded " + std::to_string(count) +
+                             " modules, " + modules + ".");
 }
 
 bool exec_resetprop(const std::string &key, const std::string &value) {

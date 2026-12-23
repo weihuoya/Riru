@@ -8,10 +8,10 @@ if [ $? -ne 0 ]; then
 fi
 mount --bind "$TMPPROP" "$MIRRORPROP"
 if [ "$ZYGISK_ENABLE" = "1" ]; then
-    sed -Ei 's/^description=(\[.*][[:space:]]*)?/description=[ ⛔ Riru is not loaded because of Zygisk. ] /g' "$MIRRORPROP"
+    sed -Ei 's/^description=(\[.*][[:space:]]*)?/description=[ Riru is not loaded because of Zygisk. ] /g' "$MIRRORPROP"
     exit
 fi
-sed -Ei 's/^description=(\[.*][[:space:]]*)?/description=[ ⛔ app_process fails to run. ] /g' "$MIRRORPROP"
+sed -Ei 's/^description=(\[.*][[:space:]]*)?/description=[ Riru daemon is starting. ] /g' "$MIRRORPROP"
 cd "$MODDIR" || exit
 flock "module.prop"
 mount --bind "$TMPPROP" "$MODDIR/module.prop"
